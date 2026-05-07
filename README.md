@@ -62,16 +62,17 @@ The repository may include:
 
 ```text
 context-service/
-  context_service/
-    api/              # Search and retrieval endpoints
-    cli/              # Ingestion and maintenance commands
-    connectors/       # Source-specific ingestion adapters
-    pipeline/         # Parsing, chunking, embedding, and indexing
-    retrieval/        # Vector, keyword, and hybrid retrieval logic
-    db/               # SQLAlchemy models and database access
-    schemas/          # Pydantic request and response models
-    config/           # Runtime settings
-    workers/          # Background ingestion jobs
+  src/
+    context_service/
+      api/              # Search and retrieval endpoints
+      cli/              # Ingestion and maintenance commands
+      connectors/       # Source-specific ingestion adapters
+      pipeline/         # Parsing, chunking, embedding, and indexing
+      retrieval/        # Vector, keyword, and hybrid retrieval logic
+      db/               # SQLAlchemy models and database access
+      schemas/          # Pydantic request and response models
+      config/           # Runtime settings
+      workers/          # Background ingestion jobs
   alembic/            # Database migrations
   tests/              # Unit and integration tests
   Dockerfile          # Container definition
