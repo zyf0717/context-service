@@ -73,7 +73,6 @@ context-service/
       schemas/          # Pydantic request and response models
       config/           # Runtime settings
       workers/          # Background ingestion jobs
-  alembic/            # Database migrations
   tests/              # Unit and integration tests
   Dockerfile          # Container definition
   docker-compose.yml  # Local containerized runtime
