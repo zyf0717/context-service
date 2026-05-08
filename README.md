@@ -73,8 +73,34 @@ context-service/
       schemas/          # Pydantic request and response models
       config/           # Runtime settings
       workers/          # Background ingestion jobs
+      examples/         # Test documents
+      scripts/          # Ad-hoc scripts for development and testing
+  alembic/            # Database migration scripts
   tests/              # Unit and integration tests
+  alembic.ini         # Alembic configuration
   Dockerfile          # Container definition
   docker-compose.yml  # Local containerized runtime
   pyproject.toml      # Python project metadata and dependencies
   .env.example        # Example environment variables
+```
+
+## Roadmap
+
+Initial success condition: given one (or a few) local text or Markdown file, the service can ingest it, chunk it, embed it, store it in pgvector, retrieve relevant chunks by query, return citations, and pass an end-to-end test in both native Python and Docker Compose.
+
+Track the minimum sequential work needed to satisfy that condition.
+
+- [x] Scaffold repository structure, packaging, container files, and base FastAPI app
+- [ ] Wire runtime config, application startup, and Postgres/pgvector connectivity
+- [ ] Define the minimum schema for source files, documents, chunks, and embeddings
+- [ ] Create the first Alembic migration for that schema
+- [ ] Add one ingestion path for a local `.txt` or `.md` file
+- [ ] Normalize document content, compute a stable content hash, and capture source metadata
+- [ ] Parse and chunk the document into retrieval units
+- [ ] Add one embedding backend and generate embeddings for each chunk
+- [ ] Store chunks, embeddings, and citation metadata in Postgres with pgvector
+- [ ] Implement vector similarity retrieval for a free-text query
+- [ ] Expose one retrieval endpoint that returns ranked chunks with citations
+- [ ] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
+- [ ] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
+- [ ] Freeze dependencies after the Day-1 flow is passing in both runtimes
