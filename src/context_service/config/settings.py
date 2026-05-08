@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings
@@ -14,6 +15,9 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     api_prefix: str = "/api"
+    log_level: str = "INFO"
+    log_directory: Path = Path("logs")
+    log_filename: str = "context-service.log"
     database_connect_timeout: int = 5
     database_check_on_startup: bool = True
     database_auto_create_vector_extension: bool = True

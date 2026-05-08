@@ -218,6 +218,8 @@ __marimo__/
 .streamlit/secrets.toml
 
 # VS Code settings
+logs/*
+!logs/.gitkeep
 .vscode/
 
 # Agent
