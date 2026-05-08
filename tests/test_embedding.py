@@ -2,6 +2,7 @@ import math
 
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline import embed_chunk_drafts
+from context_service.pipeline import embed_query_text
 from tests.artifacts import write_json_artifact
 
 
@@ -57,3 +58,17 @@ def test_embed_chunk_drafts_returns_normalized_vectors() -> None:
     )
 
     assert math.isclose(norm, 1.0, rel_tol=1e-6)
+
+
+def test_embed_query_text_is_deterministic() -> None:
+    first = embed_query_text("stable retrieval")
+    second = embed_query_text("stable retrieval")
+    write_json_artifact(
+        "embedding",
+        "embed_query_text_is_deterministic",
+        payload={"first_output": first, "second_output": second},
+    )
+
+    assert first == second
+    assert first.embedding_model == "hashing-v1"
+    assert first.dimensions == 256

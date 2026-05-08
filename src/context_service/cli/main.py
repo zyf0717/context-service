@@ -15,6 +15,7 @@ from context_service.db import run_database_migrations
 from context_service.db import session_scope
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
+from context_service.retrieval import retrieve_similar_chunks
 
 app = typer.Typer(help="Context service operations.")
 db_app = typer.Typer(help="Database bootstrap and maintenance commands.")
@@ -59,6 +60,21 @@ def ingest_local_file_command(path: Path) -> None:
 
     logger.info("Local file ingestion completed", extra=result.to_dict())
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
+@app.command("query-similar")
+def query_similar_command(
+    query_text: str,
+    limit: int = typer.Option(default=5, min=1),
+) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    initialize_database()
+
+    with session_scope() as session:
+        results = retrieve_similar_chunks(session, query_text, limit=limit)
+
+    typer.echo(json.dumps([result.to_dict() for result in results], indent=2, sort_keys=True))
 
 
 @db_app.command("ping")

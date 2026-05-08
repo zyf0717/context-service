@@ -3,21 +3,21 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime
-from sqlalchemy import Float
 from sqlalchemy import ForeignKey
 from sqlalchemy import Integer
 from sqlalchemy import String
 from sqlalchemy import Text
 from sqlalchemy import UniqueConstraint
 from sqlalchemy import Uuid
-from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.sql import func
 
 from context_service.db.base import Base
+from context_service.pipeline.embedding import DEFAULT_EMBEDDING_DIMENSIONS
 
 
 class SourceFile(Base):
@@ -124,7 +124,7 @@ class Embedding(Base):
     embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
     dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
     embedding_values: Mapped[list[float]] = mapped_column(
-        ARRAY(Float(asdecimal=False)),
+        Vector(DEFAULT_EMBEDDING_DIMENSIONS),
         nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(

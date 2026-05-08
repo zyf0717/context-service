@@ -21,6 +21,13 @@ class ChunkEmbeddingDraft:
     embedding_values: list[float]
 
 
+@dataclass(frozen=True, slots=True)
+class QueryEmbedding:
+    embedding_model: str
+    dimensions: int
+    embedding_values: list[float]
+
+
 def embed_chunk_drafts(
     chunk_drafts: list[ChunkDraft],
     *,
@@ -40,6 +47,22 @@ def embed_chunk_drafts(
         )
         for chunk_draft in chunk_drafts
     ]
+
+
+def embed_query_text(
+    query_text: str,
+    *,
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    dimensions: int = DEFAULT_EMBEDDING_DIMENSIONS,
+) -> QueryEmbedding:
+    if dimensions <= 0:
+        raise ValueError("dimensions must be greater than zero.")
+
+    return QueryEmbedding(
+        embedding_model=embedding_model,
+        dimensions=dimensions,
+        embedding_values=_embed_text(query_text, dimensions),
+    )
 
 
 def _embed_text(content: str, dimensions: int) -> list[float]:

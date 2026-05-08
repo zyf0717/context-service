@@ -12,7 +12,9 @@ from context_service.connectors.local_files import normalize_document_content
 from context_service.connectors.local_files import prepare_local_document
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline import ChunkEmbeddingDraft
+from context_service.db.models import Chunk
 from context_service.db.models import Document
+from context_service.db.models import Embedding
 from context_service.db.models import SourceFile
 from tests.artifacts import write_json_artifact
 
@@ -147,9 +149,11 @@ def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.Monke
     assert result.embedding_count == 1
     assert result.embedding_dimensions == 16
     assert result.embedding_model == "hashing-v1"
-    assert session.flush_calls == 3
+    assert session.flush_calls == 4
     assert any(isinstance(entity, SourceFile) for entity in session.added)
     assert any(isinstance(entity, Document) for entity in session.added)
+    assert any(isinstance(entity, Chunk) for entity in session.added)
+    assert any(isinstance(entity, Embedding) for entity in session.added)
 
 
 def test_ingest_local_file_reuses_existing_document(monkeypatch: pytest.MonkeyPatch) -> None:

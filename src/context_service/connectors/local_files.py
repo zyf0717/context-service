@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from context_service.db.models import Chunk
 from context_service.db.models import Document
+from context_service.db.models import Embedding
 from context_service.db.models import SourceFile
 from context_service.logging import get_logger
 from context_service.pipeline import ChunkDraft
@@ -160,7 +161,12 @@ def persist_prepared_document(
         if document.id is None:
             document.id = uuid.uuid4()
         document_created = True
-        _create_chunks_for_document(session, document.id, chunk_drafts)
+        _create_chunks_and_embeddings_for_document(
+            session,
+            document.id,
+            chunk_drafts,
+            chunk_embeddings,
+        )
 
     logger.info(
         "Ingested local file",
@@ -206,22 +212,42 @@ def _get_document_by_hash(
     ).scalar_one_or_none()
 
 
-def _create_chunks_for_document(
+def _create_chunks_and_embeddings_for_document(
     session: Session,
     document_id: uuid.UUID,
     chunk_drafts: list[ChunkDraft],
+    chunk_embeddings: list[ChunkEmbeddingDraft],
 ) -> None:
+    chunk_entities: list[Chunk] = []
     for chunk_draft in chunk_drafts:
+        chunk_entity = Chunk(
+            document_id=document_id,
+            chunk_index=chunk_draft.chunk_index,
+            content=chunk_draft.content,
+            char_start=chunk_draft.char_start,
+            char_end=chunk_draft.char_end,
+            token_count=None,
+            citation_label=chunk_draft.citation_label,
+        )
+        chunk_entities.append(chunk_entity)
+        session.add(chunk_entity)
+
+    if not chunk_entities:
+        return
+
+    session.flush()
+    chunk_by_index = {chunk.chunk_index: chunk for chunk in chunk_entities}
+
+    for chunk_embedding in chunk_embeddings:
+        chunk_entity = chunk_by_index[chunk_embedding.chunk_index]
         session.add(
-            Chunk(
-                document_id=document_id,
-                chunk_index=chunk_draft.chunk_index,
-                content=chunk_draft.content,
-                char_start=chunk_draft.char_start,
-                char_end=chunk_draft.char_end,
-                token_count=None,
-                citation_label=chunk_draft.citation_label,
+            Embedding(
+                chunk_id=chunk_entity.id,
+                embedding_model=chunk_embedding.embedding_model,
+                dimensions=chunk_embedding.dimensions,
+                embedding_values=chunk_embedding.embedding_values,
             )
         )
-    if chunk_drafts:
+
+    if chunk_embeddings:
         session.flush()
