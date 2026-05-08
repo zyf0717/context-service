@@ -1,6 +1,7 @@
 import math
 
 from context_service.pipeline import ChunkDraft
+from context_service.pipeline import DEFAULT_EMBEDDING_MODEL_LABEL
 from context_service.pipeline import embed_chunk_drafts
 from context_service.pipeline import embed_query_text
 from tests.artifacts import write_json_artifact
@@ -24,6 +25,7 @@ def test_embed_chunk_drafts_is_deterministic() -> None:
         "embed_chunk_drafts_is_deterministic",
         payload={
             "input_chunks": chunk_drafts,
+            "embedding_backend_label": DEFAULT_EMBEDDING_MODEL_LABEL,
             "first_output": first,
             "second_output": second,
         },
@@ -52,6 +54,7 @@ def test_embed_chunk_drafts_returns_normalized_vectors() -> None:
         "embed_chunk_drafts_returns_normalized_vectors",
         payload={
             "input_chunks": chunk_drafts,
+            "embedding_backend_label": DEFAULT_EMBEDDING_MODEL_LABEL,
             "output": embeddings,
             "norm": norm,
         },
@@ -66,7 +69,11 @@ def test_embed_query_text_is_deterministic() -> None:
     write_json_artifact(
         "embedding",
         "embed_query_text_is_deterministic",
-        payload={"first_output": first, "second_output": second},
+        payload={
+            "embedding_backend_label": DEFAULT_EMBEDDING_MODEL_LABEL,
+            "first_output": first,
+            "second_output": second,
+        },
     )
 
     assert first == second

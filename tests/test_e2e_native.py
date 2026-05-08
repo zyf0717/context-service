@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from pathlib import Path
-import shutil
-
 import pytest
 
 from tests.e2e_helpers import REPO_ROOT
 from tests.e2e_helpers import bootstrap_database
+from tests.e2e_helpers import database_is_available
 from tests.e2e_helpers import dump_completed_process
 from tests.e2e_helpers import get_free_port
 from tests.e2e_helpers import make_host_settings
@@ -20,9 +18,11 @@ from tests.e2e_helpers import wait_for_http
 from tests.e2e_helpers import write_json
 
 
-@pytest.mark.skipif(shutil.which("docker") is None, reason="Docker-backed Postgres is unavailable.")
 def test_native_python_ingest_embed_store_query_cite() -> None:
     settings = make_host_settings("context_service_test_native", host_port=8101)
+    if not database_is_available(settings):
+        pytest.skip("Live Postgres test database on localhost:8101 is unavailable.")
+
     bootstrap_database(settings)
     truncate_context_tables(settings)
     reset_runtime_caches()

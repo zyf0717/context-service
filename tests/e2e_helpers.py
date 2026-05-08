@@ -36,6 +36,19 @@ def bootstrap_database(settings: Settings) -> dict[str, object]:
     return initialize_database_resources(settings)
 
 
+def database_is_available(settings: Settings) -> bool:
+    admin_url = settings.database_admin_url or settings.database_url
+    engine = create_engine(admin_url, future=True, pool_pre_ping=True, connect_args={"connect_timeout": 2})
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+            return True
+    except Exception:
+        return False
+    finally:
+        engine.dispose()
+
+
 def truncate_context_tables(settings: Settings) -> None:
     engine = create_engine(settings.database_url, future=True, pool_pre_ping=True)
     try:

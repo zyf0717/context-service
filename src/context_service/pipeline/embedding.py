@@ -8,7 +8,9 @@ import re
 from context_service.pipeline.chunking import ChunkDraft
 
 DEFAULT_EMBEDDING_DIMENSIONS = 256
+# `hashing-v1` is intentionally a deterministic local/test baseline, not a production semantic model.
 DEFAULT_EMBEDDING_MODEL = "hashing-v1"
+DEFAULT_EMBEDDING_MODEL_LABEL = "deterministic-local-test-baseline"
 TOKEN_PATTERN = re.compile(r"\b[a-z0-9][a-z0-9_-]*\b")
 
 

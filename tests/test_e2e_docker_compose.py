@@ -62,18 +62,11 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     response_payload: dict[str, object] | None = None
 
     with temporary_file(compose_path, compose_text), temporary_file(env_path, env_text):
-        up_db = run_command([*compose_cmd, "up", "-d", "db"], cwd=REPO_ROOT)
-        init_db = run_command(
-            [*compose_cmd, "run", "--rm", "api", "context-service", "db", "init"],
-            cwd=REPO_ROOT,
-        )
         up_api = run_command([*compose_cmd, "up", "-d", "api"], cwd=REPO_ROOT)
         logs = run_command([*compose_cmd, "logs", "--no-color"], cwd=REPO_ROOT)
-        ps = run_command([*compose_cmd, "ps"], cwd=REPO_ROOT)
+        ps = run_command([*compose_cmd, "ps", "-a"], cwd=REPO_ROOT)
 
         try:
-            assert up_db.returncode == 0, up_db.stderr
-            assert init_db.returncode == 0, init_db.stderr
             assert up_api.returncode == 0, up_api.stderr
             wait_for_http(f"http://127.0.0.1:{api_port}/api/health", timeout_seconds=30.0)
             ingest = run_command(
@@ -99,16 +92,14 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
             write_json(response_path, response_payload)
 
             logs = run_command([*compose_cmd, "logs", "--no-color"], cwd=REPO_ROOT)
-            ps = run_command([*compose_cmd, "ps"], cwd=REPO_ROOT)
+            ps = run_command([*compose_cmd, "ps", "-a"], cwd=REPO_ROOT)
         finally:
             down = run_command([*compose_cmd, "down", "-v"], cwd=REPO_ROOT)
 
     summary = {
-        "compose_db_init": dump_completed_process(init_db),
         "compose_ingest": dump_completed_process(ingest) if ingest is not None else None,
         "compose_ps": dump_completed_process(ps),
         "compose_up_api": dump_completed_process(up_api),
-        "compose_up_db": dump_completed_process(up_db),
         "docker_logs": dump_completed_process(logs),
         "down": dump_completed_process(down) if down is not None else None,
         "retrieve": response_payload,
@@ -116,4 +107,5 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     write_json(summary_path, summary)
 
     assert response_payload is not None
+    assert "migrate" in ps.stdout
     assert response_payload["results"][0]["citation_label"] == "sample.md#chunk-1"

@@ -1,6 +1,14 @@
-version: "3.9"
-
 services:
+  migrate:
+    build: .
+    env_file:
+      - .env
+    command: ["context-service", "db", "init"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: .
     env_file:
@@ -8,8 +16,8 @@ services:
     ports:
       - "8100:8100"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   db:
     image: pgvector/pgvector:pg16

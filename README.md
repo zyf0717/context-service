@@ -22,7 +22,7 @@ Current commands include:
 Container entrypoints are:
 
 - `Dockerfile`: runs `context-service serve --host 0.0.0.0 --port 8100`
-- `docker-compose.yml`: runs the API container plus an optional Postgres container based on `pgvector/pgvector:pg16`
+- `docker-compose.yml`: runs a one-shot `migrate` service plus the API container and a Postgres container based on `pgvector/pgvector:pg16`
 
 ## Core Features
 
@@ -34,6 +34,7 @@ Container entrypoints are:
 - Hybrid search can be supported through Postgres full-text search and pgvector.
 - Retrieved context is returned with citations and source metadata.
 - Downstream applications can consume retrieval results through an API.
+- The current default embedding backend `hashing-v1` is a deterministic local/test baseline for repeatable development and verification.
 - Native Python and containerized workflows are both supported.
 
 ## Intended Use
@@ -94,23 +95,30 @@ A typical deployment includes:
 
 Minimal repo-owned container bootstrap:
 
+1. run `docker compose up --build api`
+2. Compose starts `db`, waits for health, runs the one-shot `migrate` service, then starts `api`
+3. inspect `docker compose logs migrate` if schema bootstrap fails
+
+Hybrid dev path with native Python and Compose Postgres:
+
 1. run `docker compose up -d db`
 2. wait for the `db` service to become healthy
-3. if running the CLI natively against the Compose database, set `CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@localhost:8101/context_service`
+3. set `CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@localhost:8101/context_service`
 4. run `context-service db init`
-5. run `docker compose up api` when you want the API container as well
+5. run `context-service serve --host 0.0.0.0 --port 8100`
 
 Current Compose bindings:
 
 - API host port `8100` -> container port `8100`
 - Postgres host port `8101` -> container port `5432`
+- One-shot migration service `migrate` runs `context-service db init` before `api`
 - Postgres Docker volume `context_service_postgres_data`
 
 Useful runtime combinations:
 
 1. native API + external/native Postgres
 2. native API + Compose Postgres via `docker compose up -d db`
-3. Compose API + Compose Postgres via `docker compose up`
+3. Compose API + Compose Postgres via `docker compose up api`
 
 Multiple instances can be deployed side by side, with each instance maintaining its own context store.
 
@@ -148,6 +156,13 @@ Initial success condition: given one (or a few) local text or Markdown file, the
 
 Track the minimum sequential work needed to satisfy that condition.
 
+Status convention:
+
+- `Implemented`: code path exists in the repo.
+- `Live verified`: exercised against a live Postgres test database or the full Compose stack.
+
+### Implementation Checklist
+
 - [x] Scaffold repository structure, packaging, container files, and base FastAPI app
 - [x] Wire logging, runtime config, application startup, and Postgres/pgvector connectivity
 - [x] Define the minimum schema for source files, documents, chunks, and embeddings
@@ -161,3 +176,13 @@ Track the minimum sequential work needed to satisfy that condition.
 - [x] Expose one retrieval endpoint that returns ranked chunks with citations
 - [x] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
 - [x] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
+
+### Live Verification Checklist
+
+- [x] Verify live Postgres ingest -> retrieve against an isolated test database with `pytest tests/test_live_postgres_ingest_retrieve.py`
+- [x] Verify native Python end-to-end ingest -> embed -> store -> query -> cite against an isolated test database with `pytest tests/test_e2e_native.py`
+- [x] Verify Docker Compose end-to-end ingest -> embed -> store -> query -> cite against `db` + `migrate` + `api` with `RUN_DOCKER_COMPOSE_E2E=1 pytest tests/test_e2e_docker_compose.py`
+
+Helper script:
+
+- `bash scripts/run_docker_compose_e2e.sh`
