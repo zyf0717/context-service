@@ -216,7 +216,7 @@ Status convention:
 ### Live Verification Checklist
 
 - [x] Verify live Postgres ingest -> retrieve against an isolated test database with `pytest tests/test_live_postgres_ingest_retrieve.py`
-- [ ] Verify live Postgres ingest -> retrieve against an isolated test database using the BGE runtime with `RUN_BGE_LIVE_DB_E2E=1 pytest tests/test_live_postgres_bge_e2e.py`
+- [x] Verify live Postgres ingest -> retrieve against an isolated test database using the BGE runtime with `RUN_BGE_LIVE_DB_E2E=1 pytest tests/test_live_postgres_bge_e2e.py`
 - [x] Verify native Python end-to-end ingest -> embed -> store -> query -> cite against an isolated test database with `pytest tests/test_e2e_native.py`
 - [x] Verify Docker Compose end-to-end ingest -> embed -> store -> query -> cite against `db` + `migrate` + `api` with `RUN_DOCKER_COMPOSE_E2E=1 pytest tests/test_e2e_docker_compose.py`
 
