@@ -164,11 +164,9 @@ flowchart TD
     A[Operator or developer] --> B{Choose runtime shape}
     B --> C[Native Python<br/>environment.yml or pip install]
     B --> D[Local dev Compose<br/>docker-compose.yml]
-    B --> E[Single-VM deployment<br/>deploy/single-vm plus systemd]
 
     C --> F[Resolve settings<br/>constructor > CONTEXT_SERVICE_* > .env > config.yaml]
     D --> F
-    E --> F
 
     F --> G{Bootstrap database}
     G --> H[context-service db init]
