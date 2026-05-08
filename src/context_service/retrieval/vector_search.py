@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from typing import Any
 
 from sqlalchemy import Select
@@ -13,6 +14,10 @@ from context_service.db.models import Document
 from context_service.db.models import Embedding
 from context_service.db.models import SourceFile
 from context_service.pipeline import embed_query_text
+from context_service.pipeline import embed_query_text_runtime
+
+if TYPE_CHECKING:
+    from context_service.config.settings import Settings
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +44,7 @@ def retrieve_similar_chunks(
     query_text: str,
     *,
     limit: int = 5,
+    settings: Settings | None = None,
 ) -> list[RetrievedChunk]:
     normalized_query = query_text.strip()
     if not normalized_query:
@@ -46,7 +52,10 @@ def retrieve_similar_chunks(
     if limit <= 0:
         raise ValueError("limit must be greater than zero.")
 
-    query_embedding = embed_query_text(normalized_query)
+    if settings is None:
+        query_embedding = embed_query_text(normalized_query)
+    else:
+        query_embedding = embed_query_text_runtime(normalized_query, settings=settings)
     statement = _build_retrieval_statement(
         query_embedding.embedding_values,
         embedding_model=query_embedding.embedding_model,

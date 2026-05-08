@@ -7,10 +7,18 @@ import re
 
 from context_service.pipeline.chunking import ChunkDraft
 
-DEFAULT_EMBEDDING_DIMENSIONS = 256
+HASHING_EMBEDDING_DIMENSIONS = 256
 # `hashing-v1` is intentionally a deterministic local/test baseline, not a production semantic model.
-DEFAULT_EMBEDDING_MODEL = "hashing-v1"
-DEFAULT_EMBEDDING_MODEL_LABEL = "deterministic-local-test-baseline"
+HASHING_EMBEDDING_MODEL = "hashing-v1"
+HASHING_EMBEDDING_MODEL_LABEL = "deterministic-local-test-baseline"
+BGE_SMALL_EN_V1_5_MODEL = "BAAI/bge-small-en-v1.5"
+BGE_SMALL_EN_V1_5_DIMENSIONS = 384
+BGE_SMALL_EN_V1_5_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS = BGE_SMALL_EN_V1_5_DIMENSIONS
+
+DEFAULT_EMBEDDING_DIMENSIONS = HASHING_EMBEDDING_DIMENSIONS
+DEFAULT_EMBEDDING_MODEL = HASHING_EMBEDDING_MODEL
+DEFAULT_EMBEDDING_MODEL_LABEL = HASHING_EMBEDDING_MODEL_LABEL
 TOKEN_PATTERN = re.compile(r"\b[a-z0-9][a-z0-9_-]*\b")
 
 

@@ -55,7 +55,7 @@ def ingest_local_file_command(path: Path) -> None:
     initialize_database()
 
     with session_scope() as session:
-        result = ingest_local_file(session, path)
+        result = ingest_local_file(session, path, settings=settings)
         session.commit()
 
     logger.info("Local file ingestion completed", extra=result.to_dict())
@@ -72,7 +72,7 @@ def query_similar_command(
     initialize_database()
 
     with session_scope() as session:
-        results = retrieve_similar_chunks(session, query_text, limit=limit)
+        results = retrieve_similar_chunks(session, query_text, limit=limit, settings=settings)
 
     typer.echo(json.dumps([result.to_dict() for result in results], indent=2, sort_keys=True))
 

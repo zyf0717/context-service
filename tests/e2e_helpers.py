@@ -18,17 +18,21 @@ from context_service.config.settings import get_settings
 from context_service.db.bootstrap import initialize_database_resources
 from context_service.db.session import get_engine
 from context_service.db.session import get_session_factory
+from context_service.pipeline import DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS
+from context_service.pipeline import get_hashing_backend_settings
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def make_host_settings(database_name: str, *, host_port: int) -> Settings:
+    hashing_settings = get_hashing_backend_settings(dimensions=DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS)
     return Settings(
         database_admin_url=f"postgresql+psycopg://context_service:context_service@localhost:{host_port}/postgres",
         database_check_on_startup=False,
         database_url=f"postgresql+psycopg://context_service:context_service@localhost:{host_port}/{database_name}",
         environment="test",
+        **hashing_settings,
     )
 
 

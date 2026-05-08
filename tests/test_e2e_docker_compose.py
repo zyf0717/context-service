@@ -51,6 +51,10 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
             "CONTEXT_SERVICE_DATABASE_CHECK_ON_STARTUP=true",
             "CONTEXT_SERVICE_DATABASE_ADMIN_URL=postgresql+psycopg://context_service:context_service@db:5432/postgres",
             "CONTEXT_SERVICE_DATABASE_AUTO_CREATE_VECTOR_EXTENSION=true",
+            "CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing",
+            "CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384",
+            "CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1",
+            "CONTEXT_SERVICE_EMBEDDING_QUERY_PREFIX=",
             f"CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@db:5432/{database_name}",
             "",
         ]

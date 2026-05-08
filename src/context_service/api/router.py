@@ -22,8 +22,14 @@ def healthcheck() -> HealthResponse:
 
 @router.post("/retrieve", response_model=RetrievalResponse, tags=["retrieval"])
 def retrieve(request: RetrievalRequest) -> RetrievalResponse:
+    settings = get_settings()
     with session_scope() as session:
-        results = retrieve_similar_chunks(session, request.query, limit=request.limit)
+        results = retrieve_similar_chunks(
+            session,
+            request.query,
+            limit=request.limit,
+            settings=settings,
+        )
 
     return RetrievalResponse(
         query=request.query,

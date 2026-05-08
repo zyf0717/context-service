@@ -6,6 +6,22 @@ Each instance is intended to serve one project or knowledge domain. Documents an
 
 The repository is designed as an infrastructure module rather than a single chatbot application. It can be run natively as a Python service during development, or deployed as a containerized service for production and repeatable project-level use.
 
+## Configuration
+
+Non-sensitive runtime defaults live in `config.yaml`.
+
+Use environment variables or `.env` for secrets, connection strings, and deployment-specific overrides such as `CONTEXT_SERVICE_DATABASE_URL`.
+
+Current settings precedence is:
+
+1. explicit `Settings(...)` constructor values
+2. `CONTEXT_SERVICE_*` environment variables
+3. `.env`
+4. `config.yaml`
+5. in-code defaults
+
+Set `CONTEXT_SERVICE_CONFIG_PATH` to load an alternate YAML file.
+
 ## Entry Points
 
 The primary entrypoint is the `context-service` CLI defined in `pyproject.toml`.
@@ -34,7 +50,8 @@ Container entrypoints are:
 - Hybrid search can be supported through Postgres full-text search and pgvector.
 - Retrieved context is returned with citations and source metadata.
 - Downstream applications can consume retrieval results through an API.
-- The current default embedding backend `hashing-v1` is a deterministic local/test baseline for repeatable development and verification.
+- The default runtime embedding backend is `BAAI/bge-small-en-v1.5` with `vector(384)` persistence.
+- `hashing-v1` remains available as a deterministic local/test scaffold and can be pinned explicitly for repeatable DB-backed tests.
 - Native Python and containerized workflows are both supported.
 
 ## Intended Use
@@ -57,7 +74,7 @@ Typical components include:
 - a FastAPI application
 - ingestion scripts or CLI commands
 - Alembic database migrations
-- local environment variables
+- repo-owned `config.yaml` plus local environment overrides
 - a local or remote Postgres database with pgvector
 
 Default native API binding:
@@ -67,18 +84,34 @@ Default native API binding:
 
 Minimal native workflow from a reachable Postgres server:
 
-1. set `CONTEXT_SERVICE_DATABASE_URL`
-2. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
-3. run `context-service db init`
-4. use `context-service db ping` or `context-service db upgrade` as needed
-5. run `context-service serve`
+1. review `config.yaml` and adjust non-sensitive defaults if needed
+2. set `CONTEXT_SERVICE_DATABASE_URL`
+3. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
+4. optionally override YAML-backed settings via `CONTEXT_SERVICE_*`; defaults are `sentence_transformer`, `BAAI/bge-small-en-v1.5`, and `384` dimensions
+5. run `context-service db init`
+6. use `context-service db ping` or `context-service db upgrade` as needed
+7. run `context-service serve`
 
 Typical native development split:
 
 1. run Postgres however you prefer
 2. point `CONTEXT_SERVICE_DATABASE_URL` at that database
-3. run `context-service db init`
-4. run `context-service serve --host 0.0.0.0 --port 8100`
+3. choose runtime embeddings:
+  BGE runtime: leave the default `sentence_transformer` settings in `config.yaml`
+   deterministic test scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
+4. run `context-service db init`
+5. run `context-service serve --host 0.0.0.0 --port 8100`
+
+### BGE Validation
+
+The lowest-friction repo-native path for validating `BAAI/bge-small-en-v1.5` is:
+
+1. start the Compose Postgres dependency with `docker compose up -d db`
+2. keep the default BGE settings from `config.yaml`
+3. point `CONTEXT_SERVICE_DATABASE_URL` and optionally `CONTEXT_SERVICE_DATABASE_ADMIN_URL` at `localhost:8101`
+4. run `bash scripts/run_live_bge_db_e2e.sh`
+
+That script executes `RUN_BGE_LIVE_DB_E2E=1 conda run -n context-service pytest tests/test_live_postgres_bge_e2e.py`.
 
 ### Containerized Deployment
 
@@ -97,15 +130,17 @@ Minimal repo-owned container bootstrap:
 
 1. run `docker compose up --build api`
 2. Compose starts `db`, waits for health, runs the one-shot `migrate` service, then starts `api`
-3. inspect `docker compose logs migrate` if schema bootstrap fails
+3. the default container runtime uses `BAAI/bge-small-en-v1.5` and persists `vector(384)` embeddings
+4. inspect `docker compose logs migrate` if schema bootstrap fails
 
 Hybrid dev path with native Python and Compose Postgres:
 
 1. run `docker compose up -d db`
 2. wait for the `db` service to become healthy
 3. set `CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@localhost:8101/context_service`
-4. run `context-service db init`
-5. run `context-service serve --host 0.0.0.0 --port 8100`
+4. for deterministic DB-backed tests, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
+5. run `context-service db init`
+6. run `context-service serve --host 0.0.0.0 --port 8100`
 
 Current Compose bindings:
 
@@ -146,6 +181,7 @@ context-service/
   alembic.ini         # Alembic configuration
   Dockerfile          # Container definition
   docker-compose.yml  # Local containerized runtime
+  config.yaml         # Non-sensitive runtime defaults
   pyproject.toml      # Python project metadata and dependencies
   .env.example        # Example environment variables
 ```
@@ -180,9 +216,11 @@ Status convention:
 ### Live Verification Checklist
 
 - [x] Verify live Postgres ingest -> retrieve against an isolated test database with `pytest tests/test_live_postgres_ingest_retrieve.py`
+- [ ] Verify live Postgres ingest -> retrieve against an isolated test database using the BGE runtime with `RUN_BGE_LIVE_DB_E2E=1 pytest tests/test_live_postgres_bge_e2e.py`
 - [x] Verify native Python end-to-end ingest -> embed -> store -> query -> cite against an isolated test database with `pytest tests/test_e2e_native.py`
 - [x] Verify Docker Compose end-to-end ingest -> embed -> store -> query -> cite against `db` + `migrate` + `api` with `RUN_DOCKER_COMPOSE_E2E=1 pytest tests/test_e2e_docker_compose.py`
 
 Helper script:
 
 - `bash scripts/run_docker_compose_e2e.sh`
+- `bash scripts/run_live_bge_db_e2e.sh`

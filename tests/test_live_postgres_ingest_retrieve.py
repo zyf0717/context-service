@@ -27,10 +27,15 @@ def test_live_postgres_ingest_then_retrieve() -> None:
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     try:
         with session_factory() as session:
-            ingest_result = ingest_local_file(session, sample_path)
+            ingest_result = ingest_local_file(session, sample_path, settings=settings)
             session.commit()
 
-            results = retrieve_similar_chunks(session, "stable content hashing", limit=3)
+            results = retrieve_similar_chunks(
+                session,
+                "stable content hashing",
+                limit=3,
+                settings=settings,
+            )
             write_json_artifact(
                 "live_postgres",
                 "ingest_then_retrieve",

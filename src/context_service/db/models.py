@@ -17,7 +17,7 @@ from sqlalchemy.orm import mapped_column
 from sqlalchemy.sql import func
 
 from context_service.db.base import Base
-from context_service.pipeline.embedding import DEFAULT_EMBEDDING_DIMENSIONS
+from context_service.pipeline.embedding import DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS
 
 
 class SourceFile(Base):
@@ -124,7 +124,7 @@ class Embedding(Base):
     embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
     dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
     embedding_values: Mapped[list[float]] = mapped_column(
-        Vector(DEFAULT_EMBEDDING_DIMENSIONS),
+        Vector(DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS),
         nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(

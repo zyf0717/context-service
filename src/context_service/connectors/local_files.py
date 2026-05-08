@@ -6,6 +6,7 @@ from datetime import UTC
 from datetime import datetime
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 import unicodedata
 from urllib.parse import urljoin
@@ -24,6 +25,10 @@ from context_service.pipeline import ChunkDraft
 from context_service.pipeline import ChunkEmbeddingDraft
 from context_service.pipeline import chunk_document_content
 from context_service.pipeline import embed_chunk_drafts
+from context_service.pipeline import embed_chunk_drafts_runtime
+
+if TYPE_CHECKING:
+    from context_service.config.settings import Settings
 
 SUPPORTED_TEXT_EXTENSIONS = {
     ".md": "text/markdown",
@@ -114,20 +119,30 @@ def compute_content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def ingest_local_file(session: Session, path: str | Path) -> LocalFileIngestionResult:
+def ingest_local_file(
+    session: Session,
+    path: str | Path,
+    *,
+    settings: Settings | None = None,
+) -> LocalFileIngestionResult:
     prepared = prepare_local_document(path)
-    return persist_prepared_document(session, prepared)
+    return persist_prepared_document(session, prepared, settings=settings)
 
 
 def persist_prepared_document(
     session: Session,
     prepared: PreparedLocalDocument,
+    *,
+    settings: Settings | None = None,
 ) -> LocalFileIngestionResult:
     chunk_drafts = chunk_document_content(
         prepared.normalized_content,
         citation_prefix=prepared.display_name,
     )
-    chunk_embeddings = embed_chunk_drafts(chunk_drafts)
+    if settings is None:
+        chunk_embeddings = embed_chunk_drafts(chunk_drafts)
+    else:
+        chunk_embeddings = embed_chunk_drafts_runtime(chunk_drafts, settings=settings)
     source_file = _get_source_file_by_uri(session, prepared.source_uri)
     source_created = False
     if source_file is None:
