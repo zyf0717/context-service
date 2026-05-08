@@ -25,7 +25,7 @@ Analysis revealed that during the process of copying additional README files fro
 2026-05-08 09:45 UTC - Remediation Applied
 Files were restored using git restore command:
   git restore src/context_service/examples/sample.md
-  git restore src/context_service/examples/architecture-notes.md  
+  git restore src/context_service/examples/architecture-notes.md
   git restore src/context_service/examples/incident-summary.txt
 
 Verification confirmed all seven expected files were present in the directory.
