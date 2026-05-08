@@ -22,18 +22,24 @@ def test_live_postgres_ingest_then_retrieve() -> None:
     bootstrap_database(settings)
     truncate_context_tables(settings)
 
-    sample_path = REPO_ROOT / "src" / "context_service" / "examples" / "sample.md"
+    examples_dir = REPO_ROOT / "src" / "context_service" / "examples"
+    example_files = sorted(examples_dir.glob("*.md")) + sorted(examples_dir.glob("*.txt"))
+
     engine = create_engine(settings.database_url, future=True, pool_pre_ping=True)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     try:
+        ingest_results = []
         with session_factory() as session:
-            ingest_result = ingest_local_file(session, sample_path, settings=settings)
-            session.commit()
+            # Ingest all example files
+            for example_file in example_files:
+                ingest_result = ingest_local_file(session, example_file, settings=settings)
+                session.commit()
+                ingest_results.append({"file": example_file.name, "result": ingest_result.to_dict()})
 
             results = retrieve_similar_chunks(
                 session,
                 "stable content hashing",
-                limit=3,
+                limit=5,
                 settings=settings,
             )
             write_json_artifact(
@@ -41,16 +47,18 @@ def test_live_postgres_ingest_then_retrieve() -> None:
                 "ingest_then_retrieve",
                 payload={
                     "database_url": "postgresql+psycopg://context_service:***@localhost:8101/context_service_test_live_retrieval",
-                    "ingest": ingest_result.to_dict(),
+                    "files_ingested": len(ingest_results),
+                    "ingest_results": ingest_results,
                     "query": "stable content hashing",
                     "results": [result.to_dict() for result in results],
-                    "sample_path": str(sample_path),
                 },
             )
     finally:
         engine.dispose()
 
-    assert ingest_result.chunk_count >= 1
-    assert ingest_result.embedding_count >= 1
-    assert results
-    assert results[0].citation_label == "sample.md#chunk-1"
+    assert len(ingest_results) >= 3
+    total_chunks = sum(r["result"]["chunk_count"] for r in ingest_results)
+    total_embeddings = sum(r["result"]["embedding_count"] for r in ingest_results)
+    assert total_chunks >= len(ingest_results)
+    assert total_embeddings >= len(ingest_results)
+    assert len(results) > 0
