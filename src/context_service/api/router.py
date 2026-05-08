@@ -1,7 +1,11 @@
 from fastapi import APIRouter
 
 from context_service.config.settings import get_settings
+from context_service.db import session_scope
+from context_service.retrieval import retrieve_similar_chunks
 from context_service.schemas.health import HealthResponse
+from context_service.schemas.retrieval import RetrievalRequest
+from context_service.schemas.retrieval import RetrievalResponse
 
 router = APIRouter(tags=["system"])
 
@@ -15,3 +19,14 @@ def healthcheck() -> HealthResponse:
         environment=settings.environment,
     )
 
+
+@router.post("/retrieve", response_model=RetrievalResponse, tags=["retrieval"])
+def retrieve(request: RetrievalRequest) -> RetrievalResponse:
+    with session_scope() as session:
+        results = retrieve_similar_chunks(session, request.query, limit=request.limit)
+
+    return RetrievalResponse(
+        query=request.query,
+        limit=request.limit,
+        results=results,
+    )

@@ -158,6 +158,6 @@ Track the minimum sequential work needed to satisfy that condition.
 - [x] Add one embedding backend and generate embeddings for each chunk
 - [x] Store chunks, embeddings, and citation metadata in Postgres with pgvector
 - [x] Implement vector similarity retrieval for a free-text query
-- [ ] Expose one retrieval endpoint that returns ranked chunks with citations
+- [x] Expose one retrieval endpoint that returns ranked chunks with citations
 - [ ] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
 - [ ] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
