@@ -91,16 +91,15 @@ Initial success condition: given one (or a few) local text or Markdown file, the
 Track the minimum sequential work needed to satisfy that condition.
 
 - [x] Scaffold repository structure, packaging, container files, and base FastAPI app
-- [x] Wire runtime config, application startup, and Postgres/pgvector connectivity
+- [x] Wire logging, runtime config, application startup, and Postgres/pgvector connectivity
 - [x] Define the minimum schema for source files, documents, chunks, and embeddings
 - [x] Create the first Alembic migration for that schema
-- [ ] Add one ingestion path for a local `.txt` or `.md` file
-- [ ] Normalize document content, compute a stable content hash, and capture source metadata
-- [ ] Parse and chunk the document into retrieval units
+- [x] Add one ingestion path for a local `.txt` or `.md` file
+- [x] Normalize document content, compute a stable content hash, and capture source metadata
+- [x] Parse and chunk the document into retrieval units
 - [ ] Add one embedding backend and generate embeddings for each chunk
 - [ ] Store chunks, embeddings, and citation metadata in Postgres with pgvector
 - [ ] Implement vector similarity retrieval for a free-text query
 - [ ] Expose one retrieval endpoint that returns ranked chunks with citations
 - [ ] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
 - [ ] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
-- [ ] Freeze dependencies after the Day-1 flow is passing in both runtimes

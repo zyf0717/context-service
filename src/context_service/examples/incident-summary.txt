@@ -1,0 +1,10 @@
+Context service ingest smoke test
+
+Date: 2026-05-08
+Owner: Platform Engineering
+
+Summary:
+The initial ingestion path should accept plain text files, normalize line endings, compute a stable content hash, and persist source metadata for later retrieval steps.
+
+Follow-up:
+Add chunking, embeddings, and retrieval after the local file path is stable.

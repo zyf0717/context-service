@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+from dataclasses import dataclass
+from datetime import UTC
+from datetime import datetime
+import hashlib
+from pathlib import Path
+from typing import Any
+import unicodedata
+from urllib.parse import urljoin
+from urllib.request import pathname2url
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from context_service.db.models import Chunk
+from context_service.db.models import Document
+from context_service.db.models import SourceFile
+from context_service.logging import get_logger
+from context_service.pipeline import ChunkDraft
+from context_service.pipeline import chunk_document_content
+
+SUPPORTED_TEXT_EXTENSIONS = {
+    ".md": "text/markdown",
+    ".markdown": "text/markdown",
+    ".txt": "text/plain",
+}
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedLocalDocument:
+    source_path: Path
+    source_uri: str
+    display_name: str
+    mime_type: str
+    normalized_content: str
+    content_hash: str
+    source_metadata: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class LocalFileIngestionResult:
+    source_file_id: str
+    document_id: str
+    chunk_count: int
+    source_created: bool
+    document_created: bool
+    source_uri: str
+    content_hash: str
+    mime_type: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def prepare_local_document(path: str | Path) -> PreparedLocalDocument:
+    source_path = Path(path).expanduser().resolve()
+
+    if not source_path.exists():
+        raise FileNotFoundError(f"Local file does not exist: {source_path}")
+    if not source_path.is_file():
+        raise ValueError(f"Local path is not a file: {source_path}")
+
+    extension = source_path.suffix.lower()
+    mime_type = SUPPORTED_TEXT_EXTENSIONS.get(extension)
+    if mime_type is None:
+        raise ValueError(
+            f"Unsupported file extension: {extension or '<none>'}. "
+            "Only .txt, .md, and .markdown are supported."
+        )
+
+    raw_content = source_path.read_text(encoding="utf-8")
+    normalized_content = normalize_document_content(raw_content)
+    if not normalized_content.strip():
+        raise ValueError(f"Local file is empty after normalization: {source_path}")
+
+    stat_result = source_path.stat()
+    source_metadata: dict[str, Any] = {
+        "absolute_path": str(source_path),
+        "extension": extension,
+        "file_size_bytes": stat_result.st_size,
+        "modified_at": datetime.fromtimestamp(stat_result.st_mtime, tz=UTC).isoformat(),
+    }
+    source_uri = urljoin("file:", pathname2url(str(source_path)))
+
+    return PreparedLocalDocument(
+        source_path=source_path,
+        source_uri=source_uri,
+        display_name=source_path.name,
+        mime_type=mime_type,
+        normalized_content=normalized_content,
+        content_hash=compute_content_hash(normalized_content),
+        source_metadata=source_metadata,
+    )
+
+
+def normalize_document_content(content: str) -> str:
+    normalized = content.lstrip("\ufeff")
+    normalized = normalized.replace("\r\n", "\n").replace("\r", "\n")
+    return unicodedata.normalize("NFC", normalized)
+
+
+def compute_content_hash(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def ingest_local_file(session: Session, path: str | Path) -> LocalFileIngestionResult:
+    prepared = prepare_local_document(path)
+    return persist_prepared_document(session, prepared)
+
+
+def persist_prepared_document(
+    session: Session,
+    prepared: PreparedLocalDocument,
+) -> LocalFileIngestionResult:
+    chunk_drafts = chunk_document_content(
+        prepared.normalized_content,
+        citation_prefix=prepared.display_name,
+    )
+    source_file = _get_source_file_by_uri(session, prepared.source_uri)
+    source_created = False
+    if source_file is None:
+        source_file = SourceFile(
+            source_type="local_file",
+            source_uri=prepared.source_uri,
+            display_name=prepared.display_name,
+        )
+        session.add(source_file)
+        session.flush()
+        if source_file.id is None:
+            source_file.id = uuid.uuid4()
+        source_created = True
+    else:
+        source_file.display_name = prepared.display_name
+        source_file.updated_at = datetime.now(UTC)
+
+    document = _get_document_by_hash(session, source_file.id, prepared.content_hash)
+    document_created = False
+    if document is None:
+        document = Document(
+            source_file_id=source_file.id,
+            content_hash=prepared.content_hash,
+            mime_type=prepared.mime_type,
+            title=prepared.display_name,
+            source_metadata=prepared.source_metadata,
+            normalized_content=prepared.normalized_content,
+        )
+        session.add(document)
+        session.flush()
+        if document.id is None:
+            document.id = uuid.uuid4()
+        document_created = True
+        _create_chunks_for_document(session, document.id, chunk_drafts)
+
+    logger.info(
+        "Ingested local file",
+        extra={
+            "chunk_count": len(chunk_drafts),
+            "source_uri": prepared.source_uri,
+            "source_created": source_created,
+            "document_created": document_created,
+        },
+    )
+    return LocalFileIngestionResult(
+        source_file_id=str(source_file.id),
+        document_id=str(document.id),
+        chunk_count=len(chunk_drafts),
+        source_created=source_created,
+        document_created=document_created,
+        source_uri=prepared.source_uri,
+        content_hash=prepared.content_hash,
+        mime_type=prepared.mime_type,
+    )
+
+
+def _get_source_file_by_uri(session: Session, source_uri: str) -> SourceFile | None:
+    return session.execute(
+        select(SourceFile).where(SourceFile.source_uri == source_uri)
+    ).scalar_one_or_none()
+
+
+def _get_document_by_hash(
+    session: Session,
+    source_file_id: uuid.UUID,
+    content_hash: str,
+) -> Document | None:
+    return session.execute(
+        select(Document).where(
+            Document.source_file_id == source_file_id,
+            Document.content_hash == content_hash,
+        )
+    ).scalar_one_or_none()
+
+
+def _create_chunks_for_document(
+    session: Session,
+    document_id: uuid.UUID,
+    chunk_drafts: list[ChunkDraft],
+) -> None:
+    for chunk_draft in chunk_drafts:
+        session.add(
+            Chunk(
+                document_id=document_id,
+                chunk_index=chunk_draft.chunk_index,
+                content=chunk_draft.content,
+                char_start=chunk_draft.char_start,
+                char_end=chunk_draft.char_end,
+                token_count=None,
+                citation_label=chunk_draft.citation_label,
+            )
+        )
+    if chunk_drafts:
+        session.flush()

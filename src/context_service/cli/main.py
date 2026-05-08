@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import typer
 import uvicorn
 
+from context_service.connectors import ingest_local_file
 from context_service.config.settings import get_settings
+from context_service.db import initialize_database
+from context_service.db import session_scope
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
 
@@ -33,6 +39,21 @@ def show_config() -> None:
     settings = get_settings()
     configure_logging(settings)
     typer.echo(settings.model_dump_json(indent=2))
+
+
+@app.command("ingest-local-file")
+def ingest_local_file_command(path: Path) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    logger = get_logger(__name__)
+    initialize_database()
+
+    with session_scope() as session:
+        result = ingest_local_file(session, path)
+        session.commit()
+
+    logger.info("Local file ingestion completed", extra=result.to_dict())
+    typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
