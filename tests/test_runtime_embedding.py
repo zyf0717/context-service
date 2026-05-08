@@ -4,6 +4,8 @@ import os
 import sys
 from types import ModuleType
 
+import pytest
+
 from context_service.config.settings import Settings
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline.embedding import BGE_SMALL_EN_V1_5_DIMENSIONS
@@ -132,3 +134,16 @@ def test_ensure_model_downloaded_avoids_deprecated_resume_download(monkeypatch) 
             "local_files_only": False,
         },
     ]
+
+
+def test_embed_query_text_runtime_rejects_invalid_sentence_transformer_dimensions() -> None:
+    with pytest.raises(ValueError, match="currently requires 384 dimensions"):
+        embed_query_text_runtime(
+            "stable hashing",
+            settings=Settings(
+                embedding_backend="sentence_transformer",
+                embedding_dimensions=128,
+                embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+                embedding_query_prefix="",
+            ),
+        )

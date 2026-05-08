@@ -12,15 +12,20 @@ Non-sensitive runtime defaults live in `config.yaml`.
 
 Use environment variables or `.env` for secrets, connection strings, and deployment-specific overrides such as `CONTEXT_SERVICE_DATABASE_URL`.
 
-Current settings precedence is:
+Settings values resolve in this order:
 
 1. explicit `Settings(...)` constructor values
-2. `CONTEXT_SERVICE_*` environment variables
+2. process `CONTEXT_SERVICE_*` environment variables
 3. `.env`
-4. `config.yaml`
+4. the selected YAML config file
 5. in-code defaults
 
-Set `CONTEXT_SERVICE_CONFIG_PATH` to load an alternate YAML file.
+YAML file selection is separate from value precedence:
+
+1. `CONTEXT_SERVICE_CONFIG_PATH` in the process environment, if set
+2. repo-default `config.yaml`
+
+In other words, `.env` can override values from the selected YAML file, but it does not select a different YAML file.
 
 ## Entry Points
 
@@ -28,9 +33,9 @@ The primary entrypoint is the `context-service` CLI defined in `pyproject.toml`.
 
 Current commands include:
 
-- `context-service serve` to run the FastAPI app with Uvicorn
-- `context-service db init` to create the target database if needed, run migrations, and verify `pgvector`
-- `context-service db upgrade` to apply Alembic migrations to the configured database
+- `context-service serve` to run the FastAPI app with Uvicorn; startup performs verification-only checks and does not create databases, install extensions, or run migrations
+- `context-service db init` to create the target database if needed, ensure `pgvector`, run migrations, and verify schema plus vector dimensions
+- `context-service db upgrade` to ensure `pgvector`, apply Alembic migrations to the configured database, and verify schema plus vector dimensions
 - `context-service db ping` to verify connectivity and report database/extension status
 - `context-service ingest-local-file <path>` to ingest one local `.txt` or `.md` file through the current native pipeline
 - `context-service show-config` to print resolved runtime settings
@@ -91,6 +96,8 @@ Minimal native workflow from a reachable Postgres server:
 5. run `context-service db init`
 6. use `context-service db ping` or `context-service db upgrade` as needed
 7. run `context-service serve`
+
+`context-service serve` and `uvicorn context_service.api.main:app` are runtime surfaces, not bootstrap commands. They verify the configured database state on startup when `database_check_on_startup=true`, but they do not create databases or mutate schema state.
 
 Typical native development split:
 
@@ -162,47 +169,48 @@ Multiple instances can be deployed side by side, with each instance maintaining 
 ```mermaid
 flowchart TD
     A[Operator or developer] --> B{Choose runtime shape}
-    B --> C[Native Python<br/>environment.yml or pip install]
-    B --> D[Local dev Compose<br/>docker-compose.yml]
+    B --> C[Native Python]
+    B --> D[Local dev Compose]
 
-    C --> F[Resolve settings<br/>constructor > CONTEXT_SERVICE_* > .env > config.yaml]
+    C --> F[Resolve settings]
     D --> F
 
-    F --> G{Bootstrap database}
-    G --> H[context-service db init]
-    G --> I[migrate service or migrate job]
-    H --> J[Create database if needed]
-    I --> J
-    J --> K[Run Alembic migrations]
-    K --> L[Verify PostgreSQL plus pgvector extension]
-    L --> M[(Postgres plus pgvector)]
+    F --> G{Database lifecycle}
+    G --> H[Ensure database exists]
+    H --> I[Ensure pgvector extension]
+    I --> J[Run Alembic migrations]
+    J --> K[Verify schema, extension, and vector dimensions]
+    K --> M[(Postgres plus pgvector)]
 
     F --> N{Start service surface}
     N --> O[context-service serve]
     N --> P[uvicorn context_service.api.main:app]
     O --> Q[FastAPI lifespan startup]
     P --> Q
-    Q --> R[Optional startup DB check]
+    Q --> R[Startup health checks]
     R --> M
 
-    S[context-service ingest-local-file PATH] --> T[prepare_local_document]
+    S[context-service ingest-local-file PATH] --> F
+    F --> T[prepare_local_document]
     T --> U[Normalize text plus compute SHA-256 content hash]
     U --> V[chunk_document_content]
     V --> W{Embedding backend}
-    W --> X[hashing-v1<br/>deterministic test baseline]
-    W --> Y[sentence-transformer runtime<br/>BAAI/bge-small-en-v1.5 by default]
-    X --> Z[Persist SourceFile, Document, Chunk, and Embedding rows]
-    Y --> Z
+    W --> X[hashing-v1 deterministic baseline]
+    W --> Y[sentence-transformer BAAI/bge-small-en-v1.5]
+    X --> ZA[Validate backend, model, dimension]
+    Y --> ZA
+    ZA --> Z[Persist source, document, chunk, embedding rows]
     Z --> M
 
-    AA[POST /api/retrieve<br/>or context-service query-similar] --> AB[Embed query text with active backend]
-    AB --> AC[SQLAlchemy retrieval query]
+    AA[POST /api/retrieve<br/>or query-similar] --> F
+    F --> AB[Embed query with active backend]
+    AB --> AC[Filter compatible embeddings]
     M --> AC
     AC --> AD[pgvector cosine_distance ranking]
-    AD --> AE[RetrievedChunk results<br/>content plus citation plus source metadata]
-    AE --> AF[JSON response to caller]
+    AD --> AE[RetrievedChunk results]
+    AE --> AF[JSON response]
 
-    AG[pytest unit, live, and e2e suites] --> H
+    AG[pytest unit, live, and e2e suites] --> G
     AG --> S
     AG --> AA
 ```
@@ -265,9 +273,9 @@ Status convention:
 
 ### Runtime And Correctness Hardening
 
-- [ ] Make DB lifecycle stricter and separate it from app startup
-- [ ] Make config precedence more precise and document it more explicitly
-- [ ] Add embedding backend, model, and dimension validation for ingestion and retrieval
+- [x] Make DB lifecycle stricter and separate it from app startup
+- [x] Make config precedence more precise and document it more explicitly
+- [x] Add embedding backend, model, and dimension validation for ingestion and retrieval
 
 ### Deployment And Operability Roadmap
 

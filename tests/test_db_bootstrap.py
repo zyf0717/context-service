@@ -71,13 +71,27 @@ def test_db_init_command_outputs_json(monkeypatch) -> None:
 
 def test_db_upgrade_command_outputs_json(monkeypatch) -> None:
     monkeypatch.setattr("context_service.cli.main.configure_logging", lambda *_: None)
+    monkeypatch.setattr("context_service.cli.main.ensure_vector_extension", lambda *_: False)
     monkeypatch.setattr("context_service.cli.main.run_database_migrations", lambda *_: "head")
     monkeypatch.setattr(
-        "context_service.cli.main.ping_database",
+        "context_service.cli.main.verify_database_runtime",
         lambda *_: {
+            "configured_embedding_backend": "hashing",
+            "configured_embedding_dimensions": 384,
+            "configured_embedding_model": "hashing-v1",
             "current_database": "context_service",
             "database_url": "postgresql+psycopg://context_service:***@localhost:5432/context_service",
             "drivername": "postgresql+psycopg",
+            "embedding_vector_type": "vector(384)",
+            "expected_embedding_vector_type": "vector(384)",
+            "missing_tables": [],
+            "required_tables": [
+                "alembic_version",
+                "source_files",
+                "documents",
+                "chunks",
+                "embeddings",
+            ],
             "status": "ok",
             "vector_extension_installed": True,
         },
@@ -86,4 +100,6 @@ def test_db_upgrade_command_outputs_json(monkeypatch) -> None:
     result = runner.invoke(app, ["db", "upgrade"])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout)["migration_target"] == "head"
+    payload = json.loads(result.stdout)
+    assert payload["created_vector_extension"] is False
+    assert payload["migration_target"] == "head"

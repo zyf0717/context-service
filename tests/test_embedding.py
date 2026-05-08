@@ -1,9 +1,13 @@
 import math
 
+import pytest
+
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline import DEFAULT_EMBEDDING_MODEL_LABEL
 from context_service.pipeline import embed_chunk_drafts
 from context_service.pipeline import embed_query_text
+from context_service.pipeline.embedding import validate_persisted_embedding_configuration
+from context_service.pipeline.embedding import validate_runtime_embedding_configuration
 from tests.artifacts import write_json_artifact
 
 
@@ -79,3 +83,21 @@ def test_embed_query_text_is_deterministic() -> None:
     assert first == second
     assert first.embedding_model == "hashing-v1"
     assert first.dimensions == 256
+
+
+def test_validate_runtime_embedding_configuration_rejects_backend_model_mismatch() -> None:
+    with pytest.raises(ValueError, match="requires model 'hashing-v1'"):
+        validate_runtime_embedding_configuration(
+            embedding_backend="hashing",
+            embedding_model_name="BAAI/bge-small-en-v1.5",
+            embedding_dimensions=384,
+        )
+
+
+def test_validate_persisted_embedding_configuration_requires_schema_dimensions() -> None:
+    with pytest.raises(ValueError, match="Persisted embeddings require 384 dimensions"):
+        validate_persisted_embedding_configuration(
+            embedding_backend="hashing",
+            embedding_model_name="hashing-v1",
+            embedding_dimensions=256,
+        )

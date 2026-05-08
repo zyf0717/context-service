@@ -38,6 +38,104 @@ class QueryEmbedding:
     embedding_values: list[float]
 
 
+def validate_runtime_embedding_configuration(
+    *,
+    embedding_backend: str,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+) -> None:
+    if embedding_dimensions <= 0:
+        raise ValueError("embedding_dimensions must be greater than zero.")
+
+    if embedding_backend == "hashing":
+        if embedding_model_name != HASHING_EMBEDDING_MODEL:
+            raise ValueError(
+                f"Embedding backend 'hashing' requires model '{HASHING_EMBEDDING_MODEL}', "
+                f"got '{embedding_model_name}'."
+            )
+        return
+
+    if embedding_backend == "sentence_transformer":
+        if embedding_model_name != BGE_SMALL_EN_V1_5_MODEL:
+            raise ValueError(
+                "Embedding backend 'sentence_transformer' currently supports only "
+                f"'{BGE_SMALL_EN_V1_5_MODEL}', got '{embedding_model_name}'."
+            )
+        if embedding_dimensions != BGE_SMALL_EN_V1_5_DIMENSIONS:
+            raise ValueError(
+                "Embedding backend 'sentence_transformer' currently requires "
+                f"{BGE_SMALL_EN_V1_5_DIMENSIONS} dimensions, got {embedding_dimensions}."
+            )
+        return
+
+    raise ValueError(f"Unsupported embedding backend: {embedding_backend!r}.")
+
+
+def validate_persisted_embedding_configuration(
+    *,
+    embedding_backend: str,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+) -> None:
+    validate_runtime_embedding_configuration(
+        embedding_backend=embedding_backend,
+        embedding_model_name=embedding_model_name,
+        embedding_dimensions=embedding_dimensions,
+    )
+    if embedding_dimensions != DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS:
+        raise ValueError(
+            "Persisted embeddings require "
+            f"{DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS} dimensions, got {embedding_dimensions}."
+        )
+
+
+def validate_chunk_embedding_drafts(
+    chunk_embeddings: list[ChunkEmbeddingDraft],
+    *,
+    embedding_model: str,
+    dimensions: int,
+) -> None:
+    for chunk_embedding in chunk_embeddings:
+        if chunk_embedding.embedding_model != embedding_model:
+            raise ValueError(
+                "Generated chunk embedding model does not match active settings: "
+                f"expected '{embedding_model}', got '{chunk_embedding.embedding_model}'."
+            )
+        if chunk_embedding.dimensions != dimensions:
+            raise ValueError(
+                "Generated chunk embedding dimensions do not match active settings: "
+                f"expected {dimensions}, got {chunk_embedding.dimensions}."
+            )
+        if len(chunk_embedding.embedding_values) != dimensions:
+            raise ValueError(
+                "Generated chunk embedding vector length does not match active settings: "
+                f"expected {dimensions}, got {len(chunk_embedding.embedding_values)}."
+            )
+
+
+def validate_query_embedding(
+    query_embedding: QueryEmbedding,
+    *,
+    embedding_model: str,
+    dimensions: int,
+) -> None:
+    if query_embedding.embedding_model != embedding_model:
+        raise ValueError(
+            "Generated query embedding model does not match active settings: "
+            f"expected '{embedding_model}', got '{query_embedding.embedding_model}'."
+        )
+    if query_embedding.dimensions != dimensions:
+        raise ValueError(
+            "Generated query embedding dimensions do not match active settings: "
+            f"expected {dimensions}, got {query_embedding.dimensions}."
+        )
+    if len(query_embedding.embedding_values) != dimensions:
+        raise ValueError(
+            "Generated query embedding vector length does not match active settings: "
+            f"expected {dimensions}, got {len(query_embedding.embedding_values)}."
+        )
+
+
 def embed_chunk_drafts(
     chunk_drafts: list[ChunkDraft],
     *,

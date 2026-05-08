@@ -26,6 +26,8 @@ from context_service.pipeline import ChunkEmbeddingDraft
 from context_service.pipeline import chunk_document_content
 from context_service.pipeline import embed_chunk_drafts
 from context_service.pipeline import embed_chunk_drafts_runtime
+from context_service.pipeline.embedding import validate_chunk_embedding_drafts
+from context_service.pipeline.embedding import validate_persisted_embedding_configuration
 
 if TYPE_CHECKING:
     from context_service.config.settings import Settings
@@ -142,7 +144,17 @@ def persist_prepared_document(
     if settings is None:
         chunk_embeddings = embed_chunk_drafts(chunk_drafts)
     else:
+        validate_persisted_embedding_configuration(
+            embedding_backend=settings.embedding_backend,
+            embedding_model_name=settings.embedding_model_name,
+            embedding_dimensions=settings.embedding_dimensions,
+        )
         chunk_embeddings = embed_chunk_drafts_runtime(chunk_drafts, settings=settings)
+        validate_chunk_embedding_drafts(
+            chunk_embeddings,
+            embedding_model=settings.embedding_model_name,
+            dimensions=settings.embedding_dimensions,
+        )
     source_file = _get_source_file_by_uri(session, prepared.source_uri)
     source_created = False
     if source_file is None:

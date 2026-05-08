@@ -9,7 +9,9 @@ import pytest
 from context_service.connectors.local_files import PreparedLocalDocument
 from context_service.connectors.local_files import ingest_local_file
 from context_service.connectors.local_files import normalize_document_content
+from context_service.connectors.local_files import persist_prepared_document
 from context_service.connectors.local_files import prepare_local_document
+from context_service.config.settings import Settings
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline import ChunkEmbeddingDraft
 from context_service.db.models import Chunk
@@ -242,3 +244,27 @@ def test_ingest_local_file_reuses_existing_document(monkeypatch: pytest.MonkeyPa
     assert result.embedding_dimensions == 16
     assert result.embedding_model == "hashing-v1"
     assert session.added == []
+
+
+def test_persist_prepared_document_rejects_incompatible_persisted_embedding_settings() -> None:
+    prepared = PreparedLocalDocument(
+        source_path=Path("/tmp/notes.md"),
+        source_uri="file:///tmp/notes.md",
+        display_name="notes.md",
+        mime_type="text/markdown",
+        normalized_content="# Notes\nBody\n",
+        content_hash="abc123",
+        source_metadata={"absolute_path": "/tmp/notes.md"},
+    )
+
+    with pytest.raises(ValueError, match="Persisted embeddings require 384 dimensions"):
+        persist_prepared_document(
+            FakeSession(),
+            prepared,
+            settings=Settings(
+                embedding_backend="hashing",
+                embedding_dimensions=256,
+                embedding_model_name="hashing-v1",
+                embedding_query_prefix="",
+            ),
+        )

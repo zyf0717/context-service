@@ -55,3 +55,48 @@ log_level: WARNING
     assert settings.host == "127.0.0.1"
     assert settings.port == 9010
     assert settings.log_level == "DEBUG"
+
+
+def test_dotenv_overrides_yaml_when_process_env_is_missing(monkeypatch, tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    env_path = tmp_path / ".env"
+    write_config(
+        config_path,
+        """
+host: 127.0.0.1
+port: 9001
+""".strip()
+        + "\n",
+    )
+    write_config(
+        env_path,
+        """
+CONTEXT_SERVICE_PORT=9015
+""".strip()
+        + "\n",
+    )
+    monkeypatch.setenv("CONTEXT_SERVICE_CONFIG_PATH", str(config_path))
+
+    settings = Settings(_env_file=env_path)
+
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 9015
+
+
+def test_constructor_values_override_environment_and_yaml(monkeypatch, tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    write_config(
+        config_path,
+        """
+host: 127.0.0.1
+port: 9001
+""".strip()
+        + "\n",
+    )
+    monkeypatch.setenv("CONTEXT_SERVICE_CONFIG_PATH", str(config_path))
+    monkeypatch.setenv("CONTEXT_SERVICE_PORT", "9010")
+
+    settings = Settings(port=9020, _env_file=None)
+
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 9020

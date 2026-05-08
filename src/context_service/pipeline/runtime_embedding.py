@@ -12,6 +12,8 @@ from context_service.pipeline.embedding import HASHING_EMBEDDING_MODEL
 from context_service.pipeline.embedding import QueryEmbedding
 from context_service.pipeline.embedding import embed_chunk_drafts
 from context_service.pipeline.embedding import embed_query_text
+from context_service.pipeline.embedding import validate_query_embedding
+from context_service.pipeline.embedding import validate_runtime_embedding_configuration
 
 if TYPE_CHECKING:
     from context_service.config.settings import Settings
@@ -22,6 +24,11 @@ def embed_chunk_drafts_runtime(
     *,
     settings: Settings,
 ) -> list[ChunkEmbeddingDraft]:
+    validate_runtime_embedding_configuration(
+        embedding_backend=settings.embedding_backend,
+        embedding_model_name=settings.embedding_model_name,
+        embedding_dimensions=settings.embedding_dimensions,
+    )
     if not chunk_drafts:
         return []
 
@@ -61,12 +68,23 @@ def embed_query_text_runtime(
     *,
     settings: Settings,
 ) -> QueryEmbedding:
+    validate_runtime_embedding_configuration(
+        embedding_backend=settings.embedding_backend,
+        embedding_model_name=settings.embedding_model_name,
+        embedding_dimensions=settings.embedding_dimensions,
+    )
     if settings.embedding_backend == "hashing":
-        return embed_query_text(
+        query_embedding = embed_query_text(
             query_text,
             embedding_model=settings.embedding_model_name,
             dimensions=settings.embedding_dimensions,
         )
+        validate_query_embedding(
+            query_embedding,
+            embedding_model=settings.embedding_model_name,
+            dimensions=settings.embedding_dimensions,
+        )
+        return query_embedding
 
     model = _get_sentence_transformer_model(
         settings.embedding_model_name,
@@ -79,11 +97,17 @@ def embed_query_text_runtime(
         normalize_embeddings=True,
         show_progress_bar=False,
     )
-    return QueryEmbedding(
+    query_embedding = QueryEmbedding(
         embedding_model=settings.embedding_model_name,
         dimensions=settings.embedding_dimensions,
         embedding_values=_coerce_embedding_values(encoded[0], settings.embedding_dimensions),
     )
+    validate_query_embedding(
+        query_embedding,
+        embedding_model=settings.embedding_model_name,
+        dimensions=settings.embedding_dimensions,
+    )
+    return query_embedding
 
 
 @lru_cache(maxsize=4)

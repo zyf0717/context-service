@@ -10,6 +10,10 @@ from context_service.pipeline.embedding import HASHING_EMBEDDING_MODEL
 from context_service.pipeline.embedding import QueryEmbedding
 from context_service.pipeline.embedding import embed_chunk_drafts
 from context_service.pipeline.embedding import embed_query_text
+from context_service.pipeline.embedding import validate_chunk_embedding_drafts
+from context_service.pipeline.embedding import validate_persisted_embedding_configuration
+from context_service.pipeline.embedding import validate_query_embedding
+from context_service.pipeline.embedding import validate_runtime_embedding_configuration
 from context_service.pipeline.runtime_embedding import embed_chunk_drafts_runtime
 from context_service.pipeline.runtime_embedding import embed_query_text_runtime
 from context_service.pipeline.runtime_embedding import get_hashing_backend_settings
@@ -29,4 +33,8 @@ __all__ = [
     "embed_query_text",
     "embed_query_text_runtime",
     "get_hashing_backend_settings",
+    "validate_chunk_embedding_drafts",
+    "validate_persisted_embedding_configuration",
+    "validate_query_embedding",
+    "validate_runtime_embedding_configuration",
 ]

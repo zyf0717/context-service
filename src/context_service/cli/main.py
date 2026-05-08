@@ -8,11 +8,12 @@ import uvicorn
 
 from context_service.connectors import ingest_local_file
 from context_service.config.settings import get_settings
+from context_service.db import ensure_vector_extension
 from context_service.db import initialize_database_resources
-from context_service.db import initialize_database
 from context_service.db import ping_database
 from context_service.db import run_database_migrations
 from context_service.db import session_scope
+from context_service.db import verify_database_runtime
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
 from context_service.retrieval import retrieve_similar_chunks
@@ -52,7 +53,7 @@ def ingest_local_file_command(path: Path) -> None:
     settings = get_settings()
     configure_logging(settings)
     logger = get_logger(__name__)
-    initialize_database()
+    verify_database_runtime(settings)
 
     with session_scope() as session:
         result = ingest_local_file(session, path, settings=settings)
@@ -69,7 +70,7 @@ def query_similar_command(
 ) -> None:
     settings = get_settings()
     configure_logging(settings)
-    initialize_database()
+    verify_database_runtime(settings)
 
     with session_scope() as session:
         results = retrieve_similar_chunks(session, query_text, limit=limit, settings=settings)
@@ -88,11 +89,13 @@ def db_ping_command() -> None:
 def db_upgrade_command() -> None:
     settings = get_settings()
     configure_logging(settings)
+    created_vector_extension = ensure_vector_extension(settings)
     migration_target = run_database_migrations(settings)
-    status = ping_database(settings)
+    status = verify_database_runtime(settings)
     typer.echo(
         json.dumps(
             {
+                "created_vector_extension": created_vector_extension,
                 "migration_target": migration_target,
                 **status,
             },

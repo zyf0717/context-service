@@ -63,3 +63,18 @@ def test_retrieve_endpoint_validates_request() -> None:
         response = client.post("/api/retrieve", json={"query": "", "limit": 0})
 
     assert response.status_code == 422
+
+
+def test_app_startup_uses_runtime_verification(monkeypatch) -> None:
+    calls: list[object] = []
+
+    monkeypatch.setattr(
+        "context_service.api.main.verify_database_runtime",
+        lambda settings: calls.append(settings),
+    )
+
+    with TestClient(create_app(enable_db_lifecycle=True)) as client:
+        response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert len(calls) == 1

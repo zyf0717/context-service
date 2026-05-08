@@ -6,7 +6,6 @@ from functools import lru_cache
 
 from sqlalchemy import Engine
 from sqlalchemy import create_engine
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import sessionmaker
 
@@ -39,22 +38,9 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def initialize_database() -> None:
-    settings = get_settings()
+    from context_service.db.bootstrap import verify_database_runtime
 
-    with get_engine().begin() as connection:
-        connection.execute(text("SELECT 1"))
-
-        if connection.dialect.name != "postgresql":
-            raise RuntimeError("Context service requires a PostgreSQL database.")
-
-        if settings.database_auto_create_vector_extension:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-
-        extension_name = connection.execute(
-            text("SELECT extname FROM pg_extension WHERE extname = 'vector'")
-        ).scalar_one_or_none()
-        if extension_name is None:
-            raise RuntimeError("pgvector extension is not installed in the target database.")
+    verify_database_runtime(get_settings())
 
 
 @contextmanager

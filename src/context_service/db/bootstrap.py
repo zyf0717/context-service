@@ -14,6 +14,17 @@ from sqlalchemy.engine import make_url
 
 from context_service.config.settings import Settings
 from context_service.config.settings import get_settings
+from context_service.pipeline.embedding import DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS
+from context_service.pipeline.embedding import validate_persisted_embedding_configuration
+
+
+REQUIRED_CONTEXT_TABLES = (
+    "alembic_version",
+    "source_files",
+    "documents",
+    "chunks",
+    "embeddings",
+)
 
 
 def get_admin_database_url(settings: Settings | None = None) -> str:
@@ -80,6 +91,107 @@ def ping_database(settings: Settings | None = None) -> dict[str, Any]:
         engine.dispose()
 
 
+def ensure_vector_extension(settings: Settings | None = None) -> bool:
+    active_settings = settings or get_settings()
+    _require_postgresql_url(active_settings.database_url)
+    engine = _create_engine(
+        active_settings.database_url,
+        active_settings.database_connect_timeout,
+    )
+    try:
+        with engine.begin() as connection:
+            extension_installed = _vector_extension_installed(connection)
+            if extension_installed:
+                return False
+            if not active_settings.database_auto_create_vector_extension:
+                raise RuntimeError("pgvector extension is not installed in the target database.")
+            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            if not _vector_extension_installed(connection):
+                raise RuntimeError("pgvector extension is not installed in the target database.")
+            return True
+    finally:
+        engine.dispose()
+
+
+def verify_database_runtime(settings: Settings | None = None) -> dict[str, Any]:
+    active_settings = settings or get_settings()
+    validate_persisted_embedding_configuration(
+        embedding_backend=active_settings.embedding_backend,
+        embedding_model_name=active_settings.embedding_model_name,
+        embedding_dimensions=active_settings.embedding_dimensions,
+    )
+    database_url = _require_postgresql_url(active_settings.database_url)
+    engine = _create_engine(
+        active_settings.database_url,
+        active_settings.database_connect_timeout,
+    )
+    expected_vector_type = f"vector({DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS})"
+    try:
+        with engine.connect() as connection:
+            current_database = connection.execute(text("SELECT current_database()")).scalar_one()
+            vector_extension_installed = _vector_extension_installed(connection)
+            if not vector_extension_installed:
+                raise RuntimeError("pgvector extension is not installed in the target database.")
+
+            present_tables = set(
+                connection.execute(
+                    text(
+                        """
+                        SELECT table_name
+                        FROM information_schema.tables
+                        WHERE table_schema = current_schema()
+                        """
+                    )
+                ).scalars()
+            )
+            missing_tables = [
+                table_name for table_name in REQUIRED_CONTEXT_TABLES if table_name not in present_tables
+            ]
+            if missing_tables:
+                missing = ", ".join(missing_tables)
+                raise RuntimeError(
+                    f"Context service schema is incomplete; missing required tables: {missing}."
+                )
+
+            embedding_vector_type = connection.execute(
+                text(
+                    """
+                    SELECT format_type(attribute.atttypid, attribute.atttypmod)
+                    FROM pg_attribute AS attribute
+                    JOIN pg_class AS class ON class.oid = attribute.attrelid
+                    JOIN pg_namespace AS namespace ON namespace.oid = class.relnamespace
+                    WHERE namespace.nspname = current_schema()
+                      AND class.relname = 'embeddings'
+                      AND attribute.attname = 'embedding_values'
+                      AND attribute.attnum > 0
+                      AND NOT attribute.attisdropped
+                    """
+                )
+            ).scalar_one_or_none()
+            if embedding_vector_type != expected_vector_type:
+                raise RuntimeError(
+                    "Context service embeddings column has incompatible dimensions: "
+                    f"expected {expected_vector_type}, got {embedding_vector_type or '<missing>'}."
+                )
+
+            return {
+                "configured_embedding_backend": active_settings.embedding_backend,
+                "configured_embedding_dimensions": active_settings.embedding_dimensions,
+                "configured_embedding_model": active_settings.embedding_model_name,
+                "current_database": current_database,
+                "database_url": database_url.render_as_string(hide_password=True),
+                "drivername": database_url.drivername,
+                "embedding_vector_type": embedding_vector_type,
+                "expected_embedding_vector_type": expected_vector_type,
+                "missing_tables": missing_tables,
+                "required_tables": list(REQUIRED_CONTEXT_TABLES),
+                "status": "ok",
+                "vector_extension_installed": vector_extension_installed,
+            }
+    finally:
+        engine.dispose()
+
+
 def run_database_migrations(settings: Settings | None = None) -> str:
     active_settings = settings or get_settings()
     config = Config(str(_resolve_alembic_config_path()))
@@ -91,13 +203,13 @@ def run_database_migrations(settings: Settings | None = None) -> str:
 def initialize_database_resources(settings: Settings | None = None) -> dict[str, Any]:
     active_settings = settings or get_settings()
     created_database = ensure_database_exists(active_settings)
+    created_vector_extension = ensure_vector_extension(active_settings)
     migration_target = run_database_migrations(active_settings)
-    status = ping_database(active_settings)
-    if not status["vector_extension_installed"]:
-        raise RuntimeError("pgvector extension is not installed in the target database.")
+    status = verify_database_runtime(active_settings)
 
     return {
         "created_database": created_database,
+        "created_vector_extension": created_vector_extension,
         "migration_target": migration_target,
         **status,
     }
@@ -151,3 +263,11 @@ def _require_postgresql_url(database_url: str) -> URL:
     if not parsed_url.drivername.startswith("postgresql"):
         raise RuntimeError("Context service requires a PostgreSQL database URL.")
     return parsed_url
+
+
+def _vector_extension_installed(connection) -> bool:
+    return (
+        connection.execute(text("SELECT extname FROM pg_extension WHERE extname = 'vector'"))
+        .scalar_one_or_none()
+        is not None
+    )

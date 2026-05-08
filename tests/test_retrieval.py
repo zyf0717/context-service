@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from context_service.config.settings import Settings
 from context_service.retrieval import retrieve_similar_chunks
 from tests.artifacts import write_json_artifact
 
@@ -81,3 +82,17 @@ def test_retrieve_similar_chunks_maps_ranked_rows(monkeypatch: pytest.MonkeyPatc
 def test_retrieve_similar_chunks_rejects_empty_query() -> None:
     with pytest.raises(ValueError, match="query_text cannot be empty"):
         retrieve_similar_chunks(FakeSession([]), "   ")
+
+
+def test_retrieve_similar_chunks_rejects_incompatible_persisted_embedding_settings() -> None:
+    with pytest.raises(ValueError, match="Persisted embeddings require 384 dimensions"):
+        retrieve_similar_chunks(
+            FakeSession([]),
+            "stable hashing",
+            settings=Settings(
+                embedding_backend="hashing",
+                embedding_dimensions=256,
+                embedding_model_name="hashing-v1",
+                embedding_query_prefix="",
+            ),
+        )
