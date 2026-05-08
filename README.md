@@ -97,7 +97,7 @@ Track the minimum sequential work needed to satisfy that condition.
 - [x] Add one ingestion path for a local `.txt` or `.md` file
 - [x] Normalize document content, compute a stable content hash, and capture source metadata
 - [x] Parse and chunk the document into retrieval units
-- [ ] Add one embedding backend and generate embeddings for each chunk
+- [x] Add one embedding backend and generate embeddings for each chunk
 - [ ] Store chunks, embeddings, and citation metadata in Postgres with pgvector
 - [ ] Implement vector similarity retrieval for a free-text query
 - [ ] Expose one retrieval endpoint that returns ranked chunks with citations

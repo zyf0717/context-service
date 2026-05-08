@@ -11,8 +11,10 @@ from context_service.connectors.local_files import ingest_local_file
 from context_service.connectors.local_files import normalize_document_content
 from context_service.connectors.local_files import prepare_local_document
 from context_service.pipeline import ChunkDraft
+from context_service.pipeline import ChunkEmbeddingDraft
 from context_service.db.models import Document
 from context_service.db.models import SourceFile
+from tests.artifacts import write_json_artifact
 
 
 class FakeSession:
@@ -35,6 +37,14 @@ def test_prepare_local_document_normalizes_and_hashes_content(tmp_path: Path) ->
     file_path.write_text("\ufeff# Heading\r\nLine one.\r\nLine two.\r", encoding="utf-8")
 
     prepared = prepare_local_document(file_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        "prepare_local_document_normalizes_and_hashes_content",
+        payload={
+            "input_path": file_path,
+            "prepared_document": prepared,
+        },
+    )
 
     assert prepared.display_name == "notes.md"
     assert prepared.mime_type == "text/markdown"
@@ -50,10 +60,24 @@ def test_prepare_local_document_rejects_unsupported_extension(tmp_path: Path) ->
 
     with pytest.raises(ValueError, match="Unsupported file extension"):
         prepare_local_document(file_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        "prepare_local_document_rejects_unsupported_extension",
+        payload={
+            "input_path": file_path,
+            "error": "Unsupported file extension",
+        },
+    )
 
 
 def test_normalize_document_content_rewrites_newlines() -> None:
-    assert normalize_document_content("a\r\nb\rc") == "a\nb\nc"
+    output = normalize_document_content("a\r\nb\rc")
+    write_json_artifact(
+        "local_file_ingestion",
+        "normalize_document_content_rewrites_newlines",
+        payload={"input": "a\\r\\nb\\rc", "output": output},
+    )
+    assert output == "a\nb\nc"
 
 
 def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,12 +116,37 @@ def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.Monke
             )
         ],
     )
+    monkeypatch.setattr(
+        "context_service.connectors.local_files.embed_chunk_drafts",
+        lambda *_: [
+            ChunkEmbeddingDraft(
+                chunk_index=0,
+                citation_label="notes.md#chunk-1",
+                embedding_model="hashing-v1",
+                dimensions=16,
+                embedding_values=[0.5] * 16,
+            )
+        ],
+    )
 
     result = ingest_local_file(session, prepared.source_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        "ingest_local_file_creates_source_and_document",
+        payload={
+            "prepared_document": prepared,
+            "result": result,
+            "flush_calls": session.flush_calls,
+            "session_added_types": [type(entity).__name__ for entity in session.added],
+        },
+    )
 
     assert result.source_created is True
     assert result.document_created is True
     assert result.chunk_count == 1
+    assert result.embedding_count == 1
+    assert result.embedding_dimensions == 16
+    assert result.embedding_model == "hashing-v1"
     assert session.flush_calls == 3
     assert any(isinstance(entity, SourceFile) for entity in session.added)
     assert any(isinstance(entity, Document) for entity in session.added)
@@ -156,10 +205,36 @@ def test_ingest_local_file_reuses_existing_document(monkeypatch: pytest.MonkeyPa
             )
         ],
     )
+    monkeypatch.setattr(
+        "context_service.connectors.local_files.embed_chunk_drafts",
+        lambda *_: [
+            ChunkEmbeddingDraft(
+                chunk_index=0,
+                citation_label="notes.txt#chunk-1",
+                embedding_model="hashing-v1",
+                dimensions=16,
+                embedding_values=[0.25] * 16,
+            )
+        ],
+    )
 
     result = ingest_local_file(session, prepared.source_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        "ingest_local_file_reuses_existing_document",
+        payload={
+            "prepared_document": prepared,
+            "existing_source": existing_source,
+            "existing_document": existing_document,
+            "result": result,
+            "session_added_types": [type(entity).__name__ for entity in session.added],
+        },
+    )
 
     assert result.source_created is False
     assert result.document_created is False
     assert result.chunk_count == 1
+    assert result.embedding_count == 1
+    assert result.embedding_dimensions == 16
+    assert result.embedding_model == "hashing-v1"
     assert session.added == []

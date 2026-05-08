@@ -20,7 +20,9 @@ from context_service.db.models import Document
 from context_service.db.models import SourceFile
 from context_service.logging import get_logger
 from context_service.pipeline import ChunkDraft
+from context_service.pipeline import ChunkEmbeddingDraft
 from context_service.pipeline import chunk_document_content
+from context_service.pipeline import embed_chunk_drafts
 
 SUPPORTED_TEXT_EXTENSIONS = {
     ".md": "text/markdown",
@@ -47,6 +49,9 @@ class LocalFileIngestionResult:
     source_file_id: str
     document_id: str
     chunk_count: int
+    embedding_count: int
+    embedding_dimensions: int
+    embedding_model: str | None
     source_created: bool
     document_created: bool
     source_uri: str
@@ -121,6 +126,7 @@ def persist_prepared_document(
         prepared.normalized_content,
         citation_prefix=prepared.display_name,
     )
+    chunk_embeddings = embed_chunk_drafts(chunk_drafts)
     source_file = _get_source_file_by_uri(session, prepared.source_uri)
     source_created = False
     if source_file is None:
@@ -160,6 +166,7 @@ def persist_prepared_document(
         "Ingested local file",
         extra={
             "chunk_count": len(chunk_drafts),
+            "embedding_count": len(chunk_embeddings),
             "source_uri": prepared.source_uri,
             "source_created": source_created,
             "document_created": document_created,
@@ -169,6 +176,9 @@ def persist_prepared_document(
         source_file_id=str(source_file.id),
         document_id=str(document.id),
         chunk_count=len(chunk_drafts),
+        embedding_count=len(chunk_embeddings),
+        embedding_dimensions=chunk_embeddings[0].dimensions if chunk_embeddings else 0,
+        embedding_model=chunk_embeddings[0].embedding_model if chunk_embeddings else None,
         source_created=source_created,
         document_created=document_created,
         source_uri=prepared.source_uri,

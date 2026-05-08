@@ -217,9 +217,14 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# VS Code settings
+# Local log files, temporary files, and VSCode settings
 logs/*
 !logs/.gitkeep
+tmp/*
+!tmp/.gitkeep
+!tmp/test_artifacts/
+tmp/test_artifacts/*
+!tmp/test_artifacts/.gitkeep
 .vscode/
 
 # Agent

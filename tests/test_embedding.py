@@ -1,0 +1,59 @@
+import math
+
+from context_service.pipeline import ChunkDraft
+from context_service.pipeline import embed_chunk_drafts
+from tests.artifacts import write_json_artifact
+
+
+def test_embed_chunk_drafts_is_deterministic() -> None:
+    chunk_drafts = [
+        ChunkDraft(
+            chunk_index=0,
+            content="Context retrieval systems benefit from stable embeddings.",
+            char_start=0,
+            char_end=58,
+            citation_label="notes.md#chunk-1",
+        )
+    ]
+
+    first = embed_chunk_drafts(chunk_drafts, dimensions=16)
+    second = embed_chunk_drafts(chunk_drafts, dimensions=16)
+    write_json_artifact(
+        "embedding",
+        "embed_chunk_drafts_is_deterministic",
+        payload={
+            "input_chunks": chunk_drafts,
+            "first_output": first,
+            "second_output": second,
+        },
+    )
+
+    assert first == second
+    assert first[0].embedding_model == "hashing-v1"
+    assert len(first[0].embedding_values) == 16
+
+
+def test_embed_chunk_drafts_returns_normalized_vectors() -> None:
+    chunk_drafts = [
+        ChunkDraft(
+            chunk_index=0,
+            content="alpha beta gamma alpha",
+            char_start=0,
+            char_end=22,
+            citation_label="notes.txt#chunk-1",
+        )
+    ]
+
+    embeddings = embed_chunk_drafts(chunk_drafts, dimensions=8)
+    norm = math.sqrt(sum(value * value for value in embeddings[0].embedding_values))
+    write_json_artifact(
+        "embedding",
+        "embed_chunk_drafts_returns_normalized_vectors",
+        payload={
+            "input_chunks": chunk_drafts,
+            "output": embeddings,
+            "norm": norm,
+        },
+    )
+
+    assert math.isclose(norm, 1.0, rel_tol=1e-6)

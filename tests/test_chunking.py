@@ -1,4 +1,5 @@
 from context_service.pipeline import chunk_document_content
+from tests.artifacts import write_json_artifact
 
 
 def test_chunk_document_content_returns_offsets_and_labels() -> None:
@@ -13,6 +14,19 @@ def test_chunk_document_content_returns_offsets_and_labels() -> None:
         citation_prefix="notes.md",
         chunk_size_chars=60,
         chunk_overlap_chars=10,
+    )
+    write_json_artifact(
+        "chunking",
+        "chunk_document_content_returns_offsets_and_labels",
+        payload={
+            "input": {
+                "chunk_overlap_chars": 10,
+                "chunk_size_chars": 60,
+                "citation_prefix": "notes.md",
+                "content": content,
+            },
+            "output": chunks,
+        },
     )
 
     assert len(chunks) >= 2
@@ -31,6 +45,19 @@ def test_chunk_document_content_validates_overlap() -> None:
             chunk_overlap_chars=50,
         )
     except ValueError as exc:
+        write_json_artifact(
+            "chunking",
+            "chunk_document_content_validates_overlap",
+            payload={
+                "input": {
+                    "chunk_overlap_chars": 50,
+                    "chunk_size_chars": 50,
+                    "citation_prefix": "notes.txt",
+                    "content": "body",
+                },
+                "error": str(exc),
+            },
+        )
         assert "smaller than chunk_size_chars" in str(exc)
     else:
         raise AssertionError("Expected chunk overlap validation to fail.")

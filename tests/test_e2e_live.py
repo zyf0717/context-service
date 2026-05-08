@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -8,6 +9,10 @@ import time
 from pathlib import Path
 
 import httpx
+
+from tests.artifacts import artifact_dir
+from tests.artifacts import write_json_artifact
+from tests.artifacts import write_text_artifact
 
 
 def _get_free_port() -> int:
@@ -45,9 +50,21 @@ def _wait_for_log_content(log_path: Path, expected_text: str, timeout_seconds: f
     raise AssertionError(f"Timed out waiting for log content in {log_path}")
 
 
-def test_live_server_healthcheck_and_logging(tmp_path: Path) -> None:
+def _read_text(path: Path) -> str:
+    if not path.exists():
+        return ""
+    return path.read_text(encoding="utf-8")
+
+
+def test_live_server_healthcheck_and_logging() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
     port = _get_free_port()
-    log_directory = tmp_path / "logs"
+    artifact_directory = artifact_dir("e2e_live", "live_server_healthcheck_and_logging")
+    log_directory = artifact_directory / "logs"
+    stdout_path = artifact_directory / "server.stdout.log"
+    stderr_path = artifact_directory / "server.stderr.log"
+    response_path = artifact_directory / "health-response.json"
+    summary_path = artifact_directory / "run-summary.json"
     env = os.environ.copy()
     env.update(
         {
@@ -60,20 +77,53 @@ def test_live_server_healthcheck_and_logging(tmp_path: Path) -> None:
         }
     )
 
-    process = subprocess.Popen(
-        [sys.executable, "-m", "context_service.cli.main", "serve", "--host", "127.0.0.1", "--port", str(port)],
-        cwd="/home/yifei/repos/context-service",
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    with stdout_path.open("w", encoding="utf-8") as stdout_file, stderr_path.open(
+        "w", encoding="utf-8"
+    ) as stderr_file:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "context_service.cli.main",
+                "serve",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+            ],
+            cwd=str(repo_root),
+            env=env,
+            stdout=stdout_file,
+            stderr=stderr_file,
+        )
 
-    try:
-        response = _wait_for_healthcheck(f"http://127.0.0.1:{port}")
-        assert response.json()["status"] == "ok"
+        try:
+            response = _wait_for_healthcheck(f"http://127.0.0.1:{port}")
+            response_json = response.json()
+            assert response_json["status"] == "ok"
+            response_path.write_text(json.dumps(response_json, indent=2, sort_keys=True), encoding="utf-8")
 
-        log_path = log_directory / "e2e.log"
-        _wait_for_log_content(log_path, "Starting context service")
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
+            log_path = log_directory / "e2e.log"
+            _wait_for_log_content(log_path, "Starting context service")
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+    summary = {
+        "artifact_directory": str(artifact_directory),
+        "http_response_path": str(response_path),
+        "log_path": str(log_directory / "e2e.log"),
+        "stderr_path": str(stderr_path),
+        "stdout_path": str(stdout_path),
+        "health_response": json.loads(_read_text(response_path)),
+        "log_excerpt": _read_text(log_directory / "e2e.log"),
+        "stderr_excerpt": _read_text(stderr_path),
+        "stdout_excerpt": _read_text(stdout_path),
+    }
+    write_json_artifact("e2e_live", "live_server_healthcheck_and_logging", payload=summary)
+    write_text_artifact("e2e_live", "live_server_healthcheck_and_logging", content=summary["log_excerpt"])
+    summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+
+    assert summary["health_response"]["status"] == "ok"
+    assert "Starting context service" in summary["log_excerpt"]
+    assert "Launching uvicorn" in summary["stderr_excerpt"]
