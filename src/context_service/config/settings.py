@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
@@ -9,10 +10,13 @@ from pydantic_settings import SettingsConfigDict
 class Settings(BaseSettings):
     service_name: str = "context-service"
     version: str = "0.1.0"
-    environment: str = "development"
+    environment: Literal["development", "test", "staging", "production"] = "development"
     host: str = "0.0.0.0"
     port: int = 8000
     api_prefix: str = "/api"
+    database_connect_timeout: int = 5
+    database_check_on_startup: bool = True
+    database_auto_create_vector_extension: bool = True
     database_url: str = (
         "postgresql+psycopg://context_service:context_service@localhost:5432/context_service"
     )
@@ -27,4 +31,3 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
-

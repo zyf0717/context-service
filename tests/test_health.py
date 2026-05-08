@@ -1,12 +1,11 @@
 from fastapi.testclient import TestClient
 
-from context_service.api.main import app
+from context_service.api.main import create_app
 
 
 def test_healthcheck() -> None:
-    client = TestClient(app)
-
-    response = client.get("/api/health")
+    with TestClient(create_app(enable_db_lifecycle=False)) as client:
+        response = client.get("/api/health")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"

@@ -91,9 +91,9 @@ Initial success condition: given one (or a few) local text or Markdown file, the
 Track the minimum sequential work needed to satisfy that condition.
 
 - [x] Scaffold repository structure, packaging, container files, and base FastAPI app
-- [ ] Wire runtime config, application startup, and Postgres/pgvector connectivity
-- [ ] Define the minimum schema for source files, documents, chunks, and embeddings
-- [ ] Create the first Alembic migration for that schema
+- [x] Wire runtime config, application startup, and Postgres/pgvector connectivity
+- [x] Define the minimum schema for source files, documents, chunks, and embeddings
+- [x] Create the first Alembic migration for that schema
 - [ ] Add one ingestion path for a local `.txt` or `.md` file
 - [ ] Normalize document content, compute a stable content hash, and capture source metadata
 - [ ] Parse and chunk the document into retrieval units

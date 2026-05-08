@@ -6,7 +6,7 @@ services:
     env_file:
       - .env
     ports:
-      - "8000:8000"
+      - "8100:8100"
     depends_on:
       - db
 
@@ -23,4 +23,3 @@ services:
 
 volumes:
   postgres_data:
-
