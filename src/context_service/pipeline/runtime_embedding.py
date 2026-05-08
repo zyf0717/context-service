@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from typing import TYPE_CHECKING
 
 from context_service.pipeline.chunking import ChunkDraft
@@ -87,6 +88,8 @@ def embed_query_text_runtime(
 
 @lru_cache(maxsize=4)
 def _get_sentence_transformer_model(model_name: str, device: str, cache_directory: str | None):
+    _configure_huggingface_download_behavior()
+
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
@@ -103,6 +106,18 @@ def _get_sentence_transformer_model(model_name: str, device: str, cache_director
         device=device,
         trust_remote_code=False,
     )
+
+
+def _configure_huggingface_download_behavior() -> None:
+    # `hf_xet` currently emits deprecation warnings on download in the pinned hub stack.
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+
+    try:
+        from huggingface_hub import constants as hub_constants
+    except ImportError:
+        return
+
+    hub_constants.HF_HUB_DISABLE_XET = True
 
 
 def _ensure_model_downloaded(model_name: str, cache_directory: str | None) -> None:
@@ -128,7 +143,6 @@ def _ensure_model_downloaded(model_name: str, cache_directory: str | None) -> No
         snapshot_download(
             repo_id=model_name,
             cache_dir=cache_directory,
-            resume_download=True,
             local_files_only=False,
         )
         print(f"Model {model_name} downloaded successfully")

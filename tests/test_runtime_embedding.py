@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import os
+import sys
+from types import ModuleType
+
 from context_service.config.settings import Settings
 from context_service.pipeline import ChunkDraft
 from context_service.pipeline.embedding import BGE_SMALL_EN_V1_5_DIMENSIONS
 from context_service.pipeline.embedding import BGE_SMALL_EN_V1_5_MODEL
 from context_service.pipeline.embedding import HASHING_EMBEDDING_MODEL
+from context_service.pipeline.runtime_embedding import _configure_huggingface_download_behavior
+from context_service.pipeline.runtime_embedding import _ensure_model_downloaded
 from context_service.pipeline.runtime_embedding import embed_chunk_drafts_runtime
 from context_service.pipeline.runtime_embedding import embed_query_text_runtime
 from tests.artifacts import write_json_artifact
@@ -70,3 +76,59 @@ def test_embed_query_text_runtime_uses_sentence_transformer_backend(monkeypatch)
     assert embedding.dimensions == BGE_SMALL_EN_V1_5_DIMENSIONS
     assert captured["texts"] == ["Represent this sentence for searching relevant passages: stable hashing"]
     assert captured["kwargs"]["normalize_embeddings"] is True
+
+
+def test_configure_huggingface_download_behavior_disables_xet(monkeypatch) -> None:
+    monkeypatch.delenv("HF_HUB_DISABLE_XET", raising=False)
+    constants_module = ModuleType("huggingface_hub.constants")
+    constants_module.HF_HUB_DISABLE_XET = False
+    huggingface_hub_module = ModuleType("huggingface_hub")
+    huggingface_hub_module.constants = constants_module
+    monkeypatch.setitem(sys.modules, "huggingface_hub", huggingface_hub_module)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.constants", constants_module)
+
+    _configure_huggingface_download_behavior()
+
+    assert os.environ["HF_HUB_DISABLE_XET"] == "1"
+    assert constants_module.HF_HUB_DISABLE_XET is True
+
+
+def test_ensure_model_downloaded_avoids_deprecated_resume_download(monkeypatch) -> None:
+    calls: list[dict[str, object]] = []
+
+    class FakeHfHubHTTPError(Exception):
+        pass
+
+    def snapshot_download(*, repo_id: str, cache_dir: str | None, local_files_only: bool) -> str:
+        calls.append(
+            {
+                "repo_id": repo_id,
+                "cache_dir": cache_dir,
+                "local_files_only": local_files_only,
+            }
+        )
+        if local_files_only:
+            raise FakeHfHubHTTPError("cache miss")
+        return "/tmp/model"
+
+    huggingface_hub_module = ModuleType("huggingface_hub")
+    huggingface_hub_module.snapshot_download = snapshot_download
+    utils_module = ModuleType("huggingface_hub.utils")
+    utils_module.HfHubHTTPError = FakeHfHubHTTPError
+    monkeypatch.setitem(sys.modules, "huggingface_hub", huggingface_hub_module)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.utils", utils_module)
+
+    _ensure_model_downloaded("BAAI/bge-small-en-v1.5", "tmp/models")
+
+    assert calls == [
+        {
+            "repo_id": "BAAI/bge-small-en-v1.5",
+            "cache_dir": "tmp/models",
+            "local_files_only": True,
+        },
+        {
+            "repo_id": "BAAI/bge-small-en-v1.5",
+            "cache_dir": "tmp/models",
+            "local_files_only": False,
+        },
+    ]
