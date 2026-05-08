@@ -157,6 +157,58 @@ Useful runtime combinations:
 
 Multiple instances can be deployed side by side, with each instance maintaining its own context store.
 
+## Repo Flow
+
+```mermaid
+flowchart TD
+    A[Operator or developer] --> B{Choose runtime shape}
+    B --> C[Native Python<br/>environment.yml or pip install]
+    B --> D[Local dev Compose<br/>docker-compose.yml]
+    B --> E[Single-VM deployment<br/>deploy/single-vm plus systemd]
+
+    C --> F[Resolve settings<br/>constructor > CONTEXT_SERVICE_* > .env > config.yaml]
+    D --> F
+    E --> F
+
+    F --> G{Bootstrap database}
+    G --> H[context-service db init]
+    G --> I[migrate service or migrate job]
+    H --> J[Create database if needed]
+    I --> J
+    J --> K[Run Alembic migrations]
+    K --> L[Verify PostgreSQL plus pgvector extension]
+    L --> M[(Postgres plus pgvector)]
+
+    F --> N{Start service surface}
+    N --> O[context-service serve]
+    N --> P[uvicorn context_service.api.main:app]
+    O --> Q[FastAPI lifespan startup]
+    P --> Q
+    Q --> R[Optional startup DB check]
+    R --> M
+
+    S[context-service ingest-local-file PATH] --> T[prepare_local_document]
+    T --> U[Normalize text plus compute SHA-256 content hash]
+    U --> V[chunk_document_content]
+    V --> W{Embedding backend}
+    W --> X[hashing-v1<br/>deterministic test baseline]
+    W --> Y[sentence-transformer runtime<br/>BAAI/bge-small-en-v1.5 by default]
+    X --> Z[Persist SourceFile, Document, Chunk, and Embedding rows]
+    Y --> Z
+    Z --> M
+
+    AA[POST /api/retrieve<br/>or context-service query-similar] --> AB[Embed query text with active backend]
+    AB --> AC[SQLAlchemy retrieval query]
+    M --> AC
+    AC --> AD[pgvector cosine_distance ranking]
+    AD --> AE[RetrievedChunk results<br/>content plus citation plus source metadata]
+    AE --> AF[JSON response to caller]
+
+    AG[pytest unit, live, and e2e suites] --> H
+    AG --> S
+    AG --> AA
+```
+
 ## Components
 
 The repository may include:
@@ -212,6 +264,14 @@ Status convention:
 - [x] Expose one retrieval endpoint that returns ranked chunks with citations
 - [x] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
 - [x] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
+
+### Deployment And Operability Roadmap
+
+- [ ] Add a dedicated documented API startup contract, for example `uvicorn context_service.api.main:app`
+- [ ] Split ingestion into its own deployable entrypoint or worker command
+- [ ] Define the ingest storage boundary explicitly, including local volume and S3/object-store deployment modes
+- [ ] Expand `.env.example` into a fuller operator-facing runtime contract
+- [ ] Treat Compose as local/dev only, and add a separate production deployment shape
 
 ### Live Verification Checklist
 
