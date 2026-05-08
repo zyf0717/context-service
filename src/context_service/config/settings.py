@@ -13,13 +13,14 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     environment: Literal["development", "test", "staging", "production"] = "development"
     host: str = "0.0.0.0"
-    port: int = 8000
+    port: int = 8100
     api_prefix: str = "/api"
     log_level: str = "INFO"
     log_directory: Path = Path("logs")
     log_filename: str = "context-service.log"
     database_connect_timeout: int = 5
     database_check_on_startup: bool = True
+    database_admin_url: str | None = None
     database_auto_create_vector_extension: bool = True
     database_url: str = (
         "postgresql+psycopg://context_service:context_service@localhost:5432/context_service"

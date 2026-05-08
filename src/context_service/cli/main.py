@@ -8,12 +8,17 @@ import uvicorn
 
 from context_service.connectors import ingest_local_file
 from context_service.config.settings import get_settings
+from context_service.db import initialize_database_resources
 from context_service.db import initialize_database
+from context_service.db import ping_database
+from context_service.db import run_database_migrations
 from context_service.db import session_scope
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
 
 app = typer.Typer(help="Context service operations.")
+db_app = typer.Typer(help="Database bootstrap and maintenance commands.")
+app.add_typer(db_app, name="db")
 
 
 @app.command()
@@ -54,6 +59,38 @@ def ingest_local_file_command(path: Path) -> None:
 
     logger.info("Local file ingestion completed", extra=result.to_dict())
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
+@db_app.command("ping")
+def db_ping_command() -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    typer.echo(json.dumps(ping_database(settings), indent=2, sort_keys=True))
+
+
+@db_app.command("upgrade")
+def db_upgrade_command() -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    migration_target = run_database_migrations(settings)
+    status = ping_database(settings)
+    typer.echo(
+        json.dumps(
+            {
+                "migration_target": migration_target,
+                **status,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+
+
+@db_app.command("init")
+def db_init_command() -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    typer.echo(json.dumps(initialize_database_resources(settings), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

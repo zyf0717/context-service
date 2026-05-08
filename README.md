@@ -6,6 +6,24 @@ Each instance is intended to serve one project or knowledge domain. Documents an
 
 The repository is designed as an infrastructure module rather than a single chatbot application. It can be run natively as a Python service during development, or deployed as a containerized service for production and repeatable project-level use.
 
+## Entry Points
+
+The primary entrypoint is the `context-service` CLI defined in `pyproject.toml`.
+
+Current commands include:
+
+- `context-service serve` to run the FastAPI app with Uvicorn
+- `context-service db init` to create the target database if needed, run migrations, and verify `pgvector`
+- `context-service db upgrade` to apply Alembic migrations to the configured database
+- `context-service db ping` to verify connectivity and report database/extension status
+- `context-service ingest-local-file <path>` to ingest one local `.txt` or `.md` file through the current native pipeline
+- `context-service show-config` to print resolved runtime settings
+
+Container entrypoints are:
+
+- `Dockerfile`: runs `context-service serve --host 0.0.0.0 --port 8100`
+- `docker-compose.yml`: runs the API container plus an optional Postgres container based on `pgvector/pgvector:pg16`
+
 ## Core Features
 
 - Project-specific context is isolated per instance.
@@ -41,6 +59,26 @@ Typical components include:
 - local environment variables
 - a local or remote Postgres database with pgvector
 
+Default native API binding:
+
+- host `0.0.0.0`
+- port `8100`
+
+Minimal native workflow from a reachable Postgres server:
+
+1. set `CONTEXT_SERVICE_DATABASE_URL`
+2. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
+3. run `context-service db init`
+4. use `context-service db ping` or `context-service db upgrade` as needed
+5. run `context-service serve`
+
+Typical native development split:
+
+1. run Postgres however you prefer
+2. point `CONTEXT_SERVICE_DATABASE_URL` at that database
+3. run `context-service db init`
+4. run `context-service serve --host 0.0.0.0 --port 8100`
+
 ### Containerized Deployment
 
 A containerized workflow is intended for reproducible project deployment.
@@ -53,6 +91,26 @@ A typical deployment includes:
 - project-specific environment variables
 - project-specific source connectors
 - mounted volumes or object storage for source files, if required
+
+Minimal repo-owned container bootstrap:
+
+1. run `docker compose up -d db`
+2. wait for the `db` service to become healthy
+3. if running the CLI natively against the Compose database, set `CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@localhost:8101/context_service`
+4. run `context-service db init`
+5. run `docker compose up api` when you want the API container as well
+
+Current Compose bindings:
+
+- API host port `8100` -> container port `8100`
+- Postgres host port `8101` -> container port `5432`
+- Postgres Docker volume `context_service_postgres_data`
+
+Useful runtime combinations:
+
+1. native API + external/native Postgres
+2. native API + Compose Postgres via `docker compose up -d db`
+3. Compose API + Compose Postgres via `docker compose up`
 
 Multiple instances can be deployed side by side, with each instance maintaining its own context store.
 

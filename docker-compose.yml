@@ -8,7 +8,8 @@ services:
     ports:
       - "8100:8100"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
     image: pgvector/pgvector:pg16
@@ -16,10 +17,16 @@ services:
       POSTGRES_DB: context_service
       POSTGRES_USER: context_service
       POSTGRES_PASSWORD: context_service
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U context_service -d context_service"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
     ports:
-      - "5432:5432"
+      - "8101:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - context_service_postgres_data:/var/lib/postgresql/data
 
 volumes:
-  postgres_data:
+  context_service_postgres_data:
