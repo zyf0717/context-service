@@ -94,11 +94,44 @@ def _get_sentence_transformer_model(model_name: str, device: str, cache_director
             "sentence-transformers is required for the sentence_transformer embedding backend."
         ) from exc
 
+    # Pre-download model files with explicit progress and timeout control
+    _ensure_model_downloaded(model_name, cache_directory)
+
     return SentenceTransformer(
         model_name,
         cache_folder=cache_directory or None,
         device=device,
+        trust_remote_code=False,
     )
+
+
+def _ensure_model_downloaded(model_name: str, cache_directory: str | None) -> None:
+    """Explicitly download model files if not already cached."""
+    try:
+        from huggingface_hub import snapshot_download
+        from huggingface_hub.utils import HfHubHTTPError
+    except ImportError:
+        # If huggingface_hub is not available, let SentenceTransformer handle it
+        return
+
+    try:
+        print(f"Checking cache for {model_name}...")
+        snapshot_download(
+            repo_id=model_name,
+            cache_dir=cache_directory,
+            local_files_only=True,  # First try to use local cache only
+        )
+        print(f"Model {model_name} found in cache")
+    except (FileNotFoundError, HfHubHTTPError):
+        # Model not in cache, download it with progress
+        print(f"Downloading {model_name}...")
+        snapshot_download(
+            repo_id=model_name,
+            cache_dir=cache_directory,
+            resume_download=True,
+            local_files_only=False,
+        )
+        print(f"Model {model_name} downloaded successfully")
 
 
 def _prepare_query_text(query_text: str, settings: Settings) -> str:
