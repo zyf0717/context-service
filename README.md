@@ -263,6 +263,12 @@ Status convention:
 - [x] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
 - [x] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
 
+### Runtime And Correctness Hardening
+
+- [ ] Make DB lifecycle stricter and separate it from app startup
+- [ ] Make config precedence more precise and document it more explicitly
+- [ ] Add embedding backend, model, and dimension validation for ingestion and retrieval
+
 ### Deployment And Operability Roadmap
 
 - [ ] Add a dedicated documented API startup contract, for example `uvicorn context_service.api.main:app`
