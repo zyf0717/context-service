@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -81,7 +82,7 @@ def ping_database(settings: Settings | None = None) -> dict[str, Any]:
 
 def run_database_migrations(settings: Settings | None = None) -> str:
     active_settings = settings or get_settings()
-    config = Config(str(_project_root() / "alembic.ini"))
+    config = Config(str(_resolve_alembic_config_path()))
     config.set_main_option("sqlalchemy.url", active_settings.database_url)
     command.upgrade(config, "head")
     return "head"
@@ -125,6 +126,24 @@ def _create_engine(
 
 def _project_root() -> Path:
     return Path(__file__).resolve().parents[3]
+
+
+def _resolve_alembic_config_path() -> Path:
+    env_path = os.environ.get("CONTEXT_SERVICE_ALEMBIC_INI")
+    if env_path:
+        candidate = Path(env_path).expanduser().resolve()
+        if candidate.is_file():
+            return candidate
+
+    candidates = [
+        Path.cwd() / "alembic.ini",
+        _project_root() / "alembic.ini",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+
+    raise RuntimeError("Could not locate alembic.ini for database migrations.")
 
 
 def _require_postgresql_url(database_url: str) -> URL:

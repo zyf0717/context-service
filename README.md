@@ -159,5 +159,5 @@ Track the minimum sequential work needed to satisfy that condition.
 - [x] Store chunks, embeddings, and citation metadata in Postgres with pgvector
 - [x] Implement vector similarity retrieval for a free-text query
 - [x] Expose one retrieval endpoint that returns ranked chunks with citations
-- [ ] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
-- [ ] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
+- [x] Add one end-to-end test for native Python: ingest -> embed -> store -> query -> cite
+- [x] Add one end-to-end test for Docker Compose: ingest -> embed -> store -> query -> cite
