@@ -42,12 +42,15 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://context_service:context_service@localhost:5432/context_service"
     )
-    embedding_backend: Literal["hashing", "sentence_transformer"] = "sentence_transformer"
+    embedding_backend: Literal["hashing", "remote_http", "onnx", "sentence_transformer"] = "remote_http"
     embedding_model_name: str = BGE_SMALL_EN_V1_5_MODEL
     embedding_dimensions: int = BGE_SMALL_EN_V1_5_DIMENSIONS
     embedding_query_prefix: str = BGE_SMALL_EN_V1_5_QUERY_PREFIX
     embedding_device: str = "cpu"
     embedding_cache_directory: str | None = None
+    embedding_remote_url: str | None = None
+    embedding_remote_timeout_seconds: float = 30.0
+    embedding_remote_bearer_token: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

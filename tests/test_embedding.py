@@ -101,3 +101,20 @@ def test_validate_persisted_embedding_configuration_requires_schema_dimensions()
             embedding_model_name="hashing-v1",
             embedding_dimensions=256,
         )
+
+
+def test_validate_runtime_embedding_configuration_accepts_remote_http_bge_baseline() -> None:
+    validate_runtime_embedding_configuration(
+        embedding_backend="remote_http",
+        embedding_model_name="BAAI/bge-small-en-v1.5",
+        embedding_dimensions=384,
+    )
+
+
+def test_validate_runtime_embedding_configuration_rejects_invalid_onnx_dimensions() -> None:
+    with pytest.raises(ValueError, match="Embedding backend 'onnx' currently requires 384 dimensions"):
+        validate_runtime_embedding_configuration(
+            embedding_backend="onnx",
+            embedding_model_name="BAAI/bge-small-en-v1.5",
+            embedding_dimensions=256,
+        )

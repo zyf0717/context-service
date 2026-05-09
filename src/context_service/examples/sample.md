@@ -80,18 +80,22 @@ This design allows:
 
 ### Example Configuration Override
 
-To use a different embedding model:
+To use a remote semantic embedding service:
 
 ```bash
-export CONTEXT_SERVICE_EMBEDDING_MODEL_NAME="sentence-transformers/all-MiniLM-L6-v2"
+export CONTEXT_SERVICE_EMBEDDING_BACKEND="remote_http"
+export CONTEXT_SERVICE_EMBEDDING_REMOTE_URL="https://embed.example.internal/v1/embeddings"
+export CONTEXT_SERVICE_EMBEDDING_MODEL_NAME="BAAI/bge-small-en-v1.5"
 export CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384
 ```
 
 Or add to `config.yaml`:
 
 ```yaml
-embedding_model_name: "sentence-transformers/all-MiniLM-L6-v2"
+embedding_backend: remote_http
+embedding_model_name: "BAAI/bge-small-en-v1.5"
 embedding_dimensions: 384
+embedding_remote_url: "https://embed.example.internal/v1/embeddings"
 ```
 
 ## Content Hashing and Deduplication
@@ -158,23 +162,31 @@ For development and testing, a deterministic hashing backend generates fixed 384
 - Enables fast test execution
 - Does not capture semantic meaning
 
-### Sentence-Transformers Backend (Production)
+### Semantic Backends (Production)
 
-For production deployments, use sentence-transformers models:
+Constrained deployments should use a semantic backend that preserves the BGE baseline without making the core service depend on PyTorch:
 
-#### BAAI/bge-small-en-v1.5 (Recommended)
+#### Remote HTTP Backend (Preferred)
 
+- **Backend**: `remote_http`
+- **Model baseline**: `BAAI/bge-small-en-v1.5`
 - **Dimensions**: 384
-- **Model size**: 133 MB
-- **Performance**: Excellent retrieval quality for English text
+- **Operational shape**: keep embedding generation in a separate service/process boundary
+
+#### ONNX Backend (Local Lightweight)
+
+- **Backend**: `onnx`
+- **Package extra**: `pip install '.[onnx]'`
+- **Model baseline**: `BAAI/bge-small-en-v1.5`
+- **Dimensions**: 384
+
+#### Sentence-Transformers Backend (Optional Heavy)
+
+- **Backend**: `sentence_transformer`
+- **Package extra**: `pip install '.[sentence-transformers]'`
+- **Model baseline**: `BAAI/bge-small-en-v1.5`
+- **Dimensions**: 384
 - **Query prefix**: "Represent this sentence for searching relevant passages:"
-
-#### Other Supported Models
-
-Any sentence-transformers model can be configured via `embedding_model_name` in settings. Popular options include:
-- `sentence-transformers/all-MiniLM-L6-v2` (384 dim, general purpose)
-- `sentence-transformers/multi-qa-MiniLM-L6-cos-v1` (384 dim, optimized for questions)
-- `BAAI/bge-base-en-v1.5` (768 dim, higher quality but larger)
 
 ## Database Schema
 

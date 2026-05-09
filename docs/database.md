@@ -40,7 +40,8 @@ Current persisted vector contract:
 
 - backend compatibility is validated before ingestion and retrieval
 - the persisted vector column is `vector(384)`
-- the default semantic runtime is `BAAI/bge-small-en-v1.5`
+- the semantic baseline model is `BAAI/bge-small-en-v1.5`
+- constrained deployments are expected to reach that baseline via `remote_http` or `onnx`
 - `hashing-v1` is allowed for deterministic testing, but persisted dimensions still must match `384`
 
 If runtime settings do not match the persisted contract, ingestion and retrieval fail fast.

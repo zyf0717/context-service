@@ -18,18 +18,23 @@ This repository is an infrastructure module rather than a single chatbot applica
 ## Quickstart
 
 1. create the project environment from `environment.yml` or install the package into your preferred Python environment
-2. set `CONTEXT_SERVICE_DATABASE_URL`
-3. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
-4. run `context-service db init`
-5. run `context-service serve`
-6. call `POST /api/retrieve` or use `context-service ingest-local-file <path>`
+2. install the package shape you need:
+   - `pip install .` for the core service only
+   - `pip install '.[onnx]'` for local lightweight semantic embeddings
+   - `pip install '.[sentence-transformers]'` for the PyTorch-backed BGE runtime
+3. set `CONTEXT_SERVICE_DATABASE_URL`
+4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
+5. for semantic retrieval in constrained deployments, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
+6. run `context-service db init`
+7. run `context-service serve`
+8. call `POST /api/retrieve` or use `context-service ingest-local-file <path>`
 
 Default runtime:
 
 - API host `0.0.0.0`
 - API port `8100`
-- semantic embedding backend `sentence_transformer`
-- default model `BAAI/bge-small-en-v1.5`
+- default semantic backend `remote_http`
+- semantic baseline model `BAAI/bge-small-en-v1.5`
 - persisted vector shape `vector(384)`
 
 For deterministic DB-backed tests, set:
@@ -37,6 +42,12 @@ For deterministic DB-backed tests, set:
 - `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`
 - `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`
 - `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
+
+Container variants can be built from the same Dockerfile:
+
+- `docker build -t context-service:core .`
+- `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=onnx -t context-service:onnx .`
+- `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=sentence-transformers -t context-service:torch .`
 
 ## Docs
 

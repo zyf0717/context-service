@@ -55,15 +55,15 @@ def validate_runtime_embedding_configuration(
             )
         return
 
-    if embedding_backend == "sentence_transformer":
+    if embedding_backend in {"remote_http", "onnx", "sentence_transformer"}:
         if embedding_model_name != BGE_SMALL_EN_V1_5_MODEL:
             raise ValueError(
-                "Embedding backend 'sentence_transformer' currently supports only "
+                f"Embedding backend '{embedding_backend}' currently supports only "
                 f"'{BGE_SMALL_EN_V1_5_MODEL}', got '{embedding_model_name}'."
             )
         if embedding_dimensions != BGE_SMALL_EN_V1_5_DIMENSIONS:
             raise ValueError(
-                "Embedding backend 'sentence_transformer' currently requires "
+                f"Embedding backend '{embedding_backend}' currently requires "
                 f"{BGE_SMALL_EN_V1_5_DIMENSIONS} dimensions, got {embedding_dimensions}."
             )
         return

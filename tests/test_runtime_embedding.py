@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sys
 from types import ModuleType
 
@@ -80,6 +81,88 @@ def test_embed_query_text_runtime_uses_sentence_transformer_backend(monkeypatch)
     assert captured["kwargs"]["normalize_embeddings"] is True
 
 
+def test_embed_query_text_runtime_uses_remote_http_backend(monkeypatch) -> None:
+    captured = {}
+
+    class RemoteResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"embeddings": [[0.5] * BGE_SMALL_EN_V1_5_DIMENSIONS]}).encode("utf-8")
+
+    def fake_urlopen(request, timeout: float):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["headers"] = dict(request.header_items())
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return RemoteResponse()
+
+    monkeypatch.setattr("context_service.pipeline.runtime_embedding.urlopen", fake_urlopen)
+    settings = Settings(
+        embedding_backend="remote_http",
+        embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+        embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+        embedding_query_prefix="Represent this sentence for searching relevant passages: ",
+        embedding_remote_bearer_token="secret-token",
+        embedding_remote_timeout_seconds=12.5,
+        embedding_remote_url="https://embed.example.internal/v1/embeddings",
+    )
+
+    embedding = embed_query_text_runtime("stable hashing", settings=settings)
+
+    assert embedding.embedding_model == BGE_SMALL_EN_V1_5_MODEL
+    assert embedding.dimensions == BGE_SMALL_EN_V1_5_DIMENSIONS
+    assert captured["url"] == "https://embed.example.internal/v1/embeddings"
+    assert captured["timeout"] == 12.5
+    assert captured["headers"]["Authorization"] == "Bearer secret-token"
+    assert captured["body"] == {
+        "texts": ["Represent this sentence for searching relevant passages: stable hashing"],
+        "model_name": BGE_SMALL_EN_V1_5_MODEL,
+        "dimensions": BGE_SMALL_EN_V1_5_DIMENSIONS,
+        "input_type": "query",
+        "normalize": True,
+    }
+
+
+def test_embed_chunk_drafts_runtime_uses_onnx_backend(monkeypatch) -> None:
+    captured = {}
+
+    class FastEmbedStub:
+        def embed(self, texts):
+            captured["texts"] = texts
+            return [[0.125] * BGE_SMALL_EN_V1_5_DIMENSIONS]
+
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_fastembed_model",
+        lambda *_args: FastEmbedStub(),
+    )
+    settings = Settings(
+        embedding_backend="onnx",
+        embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+        embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+        embedding_query_prefix="Represent this sentence for searching relevant passages: ",
+    )
+    chunk_drafts = [
+        ChunkDraft(
+            chunk_index=0,
+            content="Stable retrieval systems need lightweight semantic embeddings.",
+            char_start=0,
+            char_end=60,
+            citation_label="notes.md#chunk-1",
+        )
+    ]
+
+    embeddings = embed_chunk_drafts_runtime(chunk_drafts, settings=settings)
+
+    assert embeddings[0].embedding_model == BGE_SMALL_EN_V1_5_MODEL
+    assert embeddings[0].dimensions == BGE_SMALL_EN_V1_5_DIMENSIONS
+    assert captured["texts"] == ["Stable retrieval systems need lightweight semantic embeddings."]
+
+
 def test_configure_huggingface_download_behavior_disables_xet(monkeypatch) -> None:
     monkeypatch.delenv("HF_HUB_DISABLE_XET", raising=False)
     constants_module = ModuleType("huggingface_hub.constants")
@@ -145,5 +228,19 @@ def test_embed_query_text_runtime_rejects_invalid_sentence_transformer_dimension
                 embedding_dimensions=128,
                 embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
                 embedding_query_prefix="",
+            ),
+        )
+
+
+def test_embed_query_text_runtime_requires_remote_http_url() -> None:
+    with pytest.raises(RuntimeError, match="embedding_remote_url is required"):
+        embed_query_text_runtime(
+            "stable hashing",
+            settings=Settings(
+                embedding_backend="remote_http",
+                embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+                embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+                embedding_query_prefix="Represent this sentence for searching relevant passages: ",
+                embedding_remote_url=None,
             ),
         )

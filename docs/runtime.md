@@ -59,11 +59,12 @@ Default API binding:
 Minimal native workflow:
 
 1. review `config.yaml`
-2. set `CONTEXT_SERVICE_DATABASE_URL`
-3. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
-4. optionally override runtime settings via `CONTEXT_SERVICE_*`
-5. run `context-service db init`
-6. run `context-service serve`
+2. install the package shape you need: `pip install .`, `pip install '.[onnx]'`, or `pip install '.[sentence-transformers]'`
+3. set `CONTEXT_SERVICE_DATABASE_URL`
+4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
+5. optionally override runtime settings via `CONTEXT_SERVICE_*`
+6. run `context-service db init`
+7. run `context-service serve`
 
 ## Native Development Split
 
@@ -75,16 +76,25 @@ Minimal native workflow:
 
 Embedding modes:
 
-- BGE runtime: keep the default `sentence_transformer` settings from `config.yaml`
+- preferred constrained production path: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
+- local lightweight semantic path: install `.[onnx]` and set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`
+- local heavy semantic path: install `.[sentence-transformers]` and set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`
 - deterministic test scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
+
+`remote_http` request contract:
+
+- method: `POST`
+- request JSON: `{"texts": [...], "model_name": "BAAI/bge-small-en-v1.5", "dimensions": 384, "input_type": "query|passage", "normalize": true}`
+- response JSON: `{"embeddings": [[...], ...]}`
 
 ## BGE Validation
 
 Lowest-friction repo-native validation for `BAAI/bge-small-en-v1.5`:
 
 1. start Compose Postgres with `docker compose up -d db`
-2. keep the default BGE settings from `config.yaml`
-3. point `CONTEXT_SERVICE_DATABASE_URL` and optionally `CONTEXT_SERVICE_DATABASE_ADMIN_URL` at `localhost:8101`
-4. run `bash scripts/run_live_bge_db_e2e.sh`
+2. install `.[sentence-transformers]`
+3. set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`
+4. point `CONTEXT_SERVICE_DATABASE_URL` and optionally `CONTEXT_SERVICE_DATABASE_ADMIN_URL` at `localhost:8101`
+5. run `bash scripts/run_live_bge_db_e2e.sh`
 
 That script executes `RUN_BGE_LIVE_DB_E2E=1 conda run -n context-service pytest tests/test_live_postgres_bge_e2e.py`.

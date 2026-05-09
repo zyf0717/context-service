@@ -37,7 +37,7 @@ Chunk boundaries respect paragraph and sentence structure when possible, avoidin
 
 ### Embeddings Layer
 
-Each chunk is embedded using the configured embedding model (currently supporting both deterministic hashing for testing and sentence-transformers models like BAAI/bge-small-en-v1.5 for production). Embeddings are stored as pgvector types, enabling efficient cosine similarity search.
+Each chunk is embedded using the configured embedding backend. The service supports deterministic hashing for testing, a remote HTTP semantic path for constrained deployments, an ONNX path for lightweight local semantics, and the optional sentence-transformers path for heavy local BGE inference. Embeddings are stored as pgvector types, enabling efficient cosine similarity search.
 
 The embedding model name and dimensions are persisted alongside each embedding vector. This allows multiple embedding strategies to coexist in the same database during A/B testing or model migration scenarios.
 
@@ -91,7 +91,7 @@ The architecture is designed for extensibility:
 
 - **Connectors**: The `connectors/` module can be extended with GitHub, Confluence, or S3 adapters
 - **Chunking strategies**: The `pipeline/chunking.py` module supports custom splitter implementations
-- **Embedding models**: The runtime embedding system can integrate any sentence-transformers model or external API
+- **Embedding backends**: The runtime embedding system can integrate the current BGE baseline through remote HTTP, ONNX, or sentence-transformers, and can be extended with additional external embedding services
 - **Retrieval algorithms**: The vector search can be augmented with hybrid search (BM25 + vector), reranking, or ensemble methods
 
 ## Testing Strategy

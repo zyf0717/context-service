@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import json
 import os
 from typing import TYPE_CHECKING
+from urllib.error import HTTPError
+from urllib.error import URLError
+from urllib.request import Request
+from urllib.request import urlopen
 
 from context_service.pipeline.chunking import ChunkDraft
 from context_service.pipeline.embedding import BGE_SMALL_EN_V1_5_MODEL
@@ -39,16 +44,10 @@ def embed_chunk_drafts_runtime(
             dimensions=settings.embedding_dimensions,
         )
 
-    model = _get_sentence_transformer_model(
-        settings.embedding_model_name,
-        settings.embedding_device,
-        settings.embedding_cache_directory,
-    )
-    encoded = model.encode(
+    encoded = _embed_texts_runtime(
         [chunk_draft.content for chunk_draft in chunk_drafts],
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=False,
+        settings=settings,
+        input_type="passage",
     )
 
     return [
@@ -86,16 +85,10 @@ def embed_query_text_runtime(
         )
         return query_embedding
 
-    model = _get_sentence_transformer_model(
-        settings.embedding_model_name,
-        settings.embedding_device,
-        settings.embedding_cache_directory,
-    )
-    encoded = model.encode(
+    encoded = _embed_texts_runtime(
         [_prepare_query_text(query_text, settings)],
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=False,
+        settings=settings,
+        input_type="query",
     )
     query_embedding = QueryEmbedding(
         embedding_model=settings.embedding_model_name,
@@ -108,6 +101,39 @@ def embed_query_text_runtime(
         dimensions=settings.embedding_dimensions,
     )
     return query_embedding
+
+
+def _embed_texts_runtime(
+    texts: list[str],
+    *,
+    settings: Settings,
+    input_type: str,
+) -> list[object]:
+    if settings.embedding_backend == "remote_http":
+        return _embed_texts_via_remote_http(texts, settings=settings, input_type=input_type)
+
+    if settings.embedding_backend == "onnx":
+        model = _get_fastembed_model(
+            settings.embedding_model_name,
+            settings.embedding_device,
+            settings.embedding_cache_directory,
+        )
+        return list(model.embed(texts))
+
+    if settings.embedding_backend == "sentence_transformer":
+        model = _get_sentence_transformer_model(
+            settings.embedding_model_name,
+            settings.embedding_device,
+            settings.embedding_cache_directory,
+        )
+        return model.encode(
+            texts,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+
+    raise ValueError(f"Unsupported embedding backend: {settings.embedding_backend!r}.")
 
 
 @lru_cache(maxsize=4)
@@ -130,6 +156,26 @@ def _get_sentence_transformer_model(model_name: str, device: str, cache_director
         device=device,
         trust_remote_code=False,
     )
+
+
+@lru_cache(maxsize=4)
+def _get_fastembed_model(model_name: str, device: str, cache_directory: str | None):
+    try:
+        from fastembed import TextEmbedding
+    except ImportError as exc:
+        raise RuntimeError("fastembed is required for the onnx embedding backend.") from exc
+
+    model_kwargs: dict[str, object] = {
+        "model_name": model_name,
+    }
+    if cache_directory:
+        model_kwargs["cache_dir"] = cache_directory
+
+    providers = _get_onnx_execution_providers(device)
+    if providers:
+        model_kwargs["providers"] = providers
+
+    return TextEmbedding(**model_kwargs)
 
 
 def _configure_huggingface_download_behavior() -> None:
@@ -195,6 +241,84 @@ def _coerce_embedding_values(values: object, expected_dimensions: int) -> list[f
             f"Embedding backend returned {len(coerced)} dimensions; expected {expected_dimensions}."
         )
     return coerced
+
+
+def _embed_texts_via_remote_http(
+    texts: list[str],
+    *,
+    settings: Settings,
+    input_type: str,
+) -> list[object]:
+    if not settings.embedding_remote_url:
+        raise RuntimeError(
+            "embedding_remote_url is required for the remote_http embedding backend."
+        )
+
+    request_payload = json.dumps(
+        {
+            "texts": texts,
+            "model_name": settings.embedding_model_name,
+            "dimensions": settings.embedding_dimensions,
+            "input_type": input_type,
+            "normalize": True,
+        }
+    ).encode("utf-8")
+    request = Request(
+        settings.embedding_remote_url,
+        data=request_payload,
+        headers=_build_remote_http_headers(settings),
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=settings.embedding_remote_timeout_seconds) as response:
+            response_body = response.read()
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(
+            "Remote embedding backend request failed with HTTP "
+            f"{exc.code}: {detail or exc.reason}."
+        ) from exc
+    except URLError as exc:
+        raise RuntimeError(
+            "Remote embedding backend request failed: "
+            f"{exc.reason}."
+        ) from exc
+
+    try:
+        response_payload = json.loads(response_body)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Remote embedding backend returned invalid JSON.") from exc
+
+    embeddings = response_payload.get("embeddings")
+    if not isinstance(embeddings, list):
+        raise RuntimeError("Remote embedding backend response must contain an 'embeddings' list.")
+    if len(embeddings) != len(texts):
+        raise RuntimeError(
+            "Remote embedding backend returned an unexpected embedding count: "
+            f"expected {len(texts)}, got {len(embeddings)}."
+        )
+    return embeddings
+
+
+def _build_remote_http_headers(settings: Settings) -> dict[str, str]:
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "context-service/0.1.0",
+    }
+    if settings.embedding_remote_bearer_token:
+        headers["Authorization"] = f"Bearer {settings.embedding_remote_bearer_token}"
+    return headers
+
+
+def _get_onnx_execution_providers(device: str) -> list[str] | None:
+    normalized_device = device.strip().casefold()
+    if normalized_device in {"", "cpu"}:
+        return None
+    if normalized_device in {"gpu"} or normalized_device.startswith("cuda"):
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    return None
 
 
 def get_hashing_backend_settings(*, dimensions: int) -> dict[str, object]:
