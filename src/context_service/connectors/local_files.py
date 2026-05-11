@@ -8,6 +8,7 @@ import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Protocol
 import unicodedata
 from urllib.parse import urljoin
 from urllib.request import pathname2url
@@ -37,8 +38,22 @@ SUPPORTED_TEXT_EXTENSIONS = {
     ".markdown": "text/markdown",
     ".txt": "text/plain",
 }
+SUPPORTED_BINARY_EXTENSIONS = {
+    ".pdf": "application/pdf",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+SUPPORTED_LOCAL_EXTENSIONS = {
+    **SUPPORTED_TEXT_EXTENSIONS,
+    **SUPPORTED_BINARY_EXTENSIONS,
+}
 
 logger = get_logger(__name__)
+
+
+class _LlamaIndexDocumentLike(Protocol):
+    text: str
+    metadata: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +110,7 @@ def collect_supported_local_files(path: str | Path) -> list[Path]:
     supported_files = [
         candidate
         for candidate in root_path.rglob("*")
-        if candidate.is_file() and candidate.suffix.lower() in SUPPORTED_TEXT_EXTENSIONS
+        if candidate.is_file() and candidate.suffix.lower() in SUPPORTED_LOCAL_EXTENSIONS
     ]
     supported_files.sort(
         key=lambda candidate: (
@@ -115,17 +130,12 @@ def prepare_local_document(path: str | Path) -> PreparedLocalDocument:
         raise ValueError(f"Local path is not a file: {source_path}")
 
     extension = source_path.suffix.lower()
-    mime_type = SUPPORTED_TEXT_EXTENSIONS.get(extension)
+    mime_type = SUPPORTED_LOCAL_EXTENSIONS.get(extension)
     if mime_type is None:
         raise ValueError(
             f"Unsupported file extension: {extension or '<none>'}. "
-            "Only .txt, .md, and .markdown are supported."
+            "Supported extensions are .txt, .md, .markdown, .pdf, .pptx, and .docx."
         )
-
-    raw_content = source_path.read_text(encoding="utf-8")
-    normalized_content = normalize_document_content(raw_content)
-    if not normalized_content.strip():
-        raise ValueError(f"Local file is empty after normalization: {source_path}")
 
     stat_result = source_path.stat()
     source_metadata: dict[str, Any] = {
@@ -134,6 +144,11 @@ def prepare_local_document(path: str | Path) -> PreparedLocalDocument:
         "file_size_bytes": stat_result.st_size,
         "modified_at": datetime.fromtimestamp(stat_result.st_mtime, tz=UTC).isoformat(),
     }
+    raw_content, extracted_metadata = _extract_local_document_content(source_path, extension)
+    source_metadata.update(extracted_metadata)
+    normalized_content = normalize_document_content(raw_content)
+    if not normalized_content.strip():
+        raise ValueError(f"Local file is empty after normalization: {source_path}")
     source_uri = urljoin("file:", pathname2url(str(source_path)))
 
     return PreparedLocalDocument(
@@ -155,6 +170,71 @@ def normalize_document_content(content: str) -> str:
 
 def compute_content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _extract_local_document_content(
+    source_path: Path, extension: str
+) -> tuple[str, dict[str, Any]]:
+    if extension in SUPPORTED_TEXT_EXTENSIONS:
+        return source_path.read_text(encoding="utf-8"), {}
+
+    documents, reader_name = _load_llamaindex_documents(source_path, extension)
+    sections: list[str] = []
+    page_labels: list[str] = []
+    for document in documents:
+        text = getattr(document, "text", "")
+        if text and text.strip():
+            sections.append(text.strip())
+
+        metadata = getattr(document, "metadata", {}) or {}
+        page_label = metadata.get("page_label")
+        if page_label is not None:
+            page_labels.append(str(page_label))
+
+    if not sections:
+        raise ValueError(f"Local file is empty after LlamaIndex extraction: {source_path}")
+
+    extracted_metadata: dict[str, Any] = {
+        "llamaindex_document_count": len(documents),
+        "llamaindex_reader": reader_name,
+    }
+    if page_labels:
+        extracted_metadata["llamaindex_page_labels"] = page_labels
+
+    return "\n\n".join(sections), extracted_metadata
+
+
+def _load_llamaindex_documents(
+    source_path: Path, extension: str
+) -> tuple[list[_LlamaIndexDocumentLike], str]:
+    try:
+        if extension == ".pdf":
+            from llama_index.readers.file import PDFReader
+
+            reader = PDFReader(return_full_document=False)
+        elif extension == ".pptx":
+            from llama_index.readers.file import PptxReader
+
+            reader = PptxReader(num_workers=0, raise_on_error=True)
+        elif extension == ".docx":
+            from llama_index.readers.file import DocxReader
+
+            reader = DocxReader()
+        else:
+            raise ValueError(f"Unsupported LlamaIndex extraction extension: {extension}")
+    except ImportError as exc:
+        raise RuntimeError(
+            f"Missing LlamaIndex parser dependency for {extension} files."
+        ) from exc
+
+    try:
+        documents = reader.load_data(file=source_path)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to parse {extension} file {source_path} with {type(reader).__name__}."
+        ) from exc
+
+    return documents, type(reader).__name__
 
 
 def ingest_local_file(

@@ -17,6 +17,7 @@ from context_service.db import session_scope
 from context_service.db import verify_database_runtime
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
+from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.retrieval import retrieve_similar_chunks
 
 app = typer.Typer(help="Context service operations.")
@@ -69,7 +70,7 @@ def ingest_local_file_command(path: Path) -> None:
 
 @app.command("query-similar")
 def query_similar_command(
-    query_text: str,
+    query: str = typer.Option(DEFAULT_RETRIEVAL_QUERY, "--query"),
     limit: int = typer.Option(default=5, min=1),
 ) -> None:
     settings = get_settings()
@@ -77,7 +78,7 @@ def query_similar_command(
     verify_database_runtime(settings)
 
     with session_scope() as session:
-        results = retrieve_similar_chunks(session, query_text, limit=limit, settings=settings)
+        results = retrieve_similar_chunks(session, query, limit=limit, settings=settings)
 
     typer.echo(json.dumps([result.to_dict() for result in results], indent=2, sort_keys=True))
 

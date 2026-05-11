@@ -92,8 +92,8 @@ def test_collect_supported_local_files_recurses_and_filters(tmp_path: Path) -> N
     nested_dir = examples_dir / "nested"
     nested_dir.mkdir(parents=True)
     (examples_dir / "sample.md").write_text("# Sample\n", encoding="utf-8")
-    (nested_dir / "notes.txt").write_text("body\n", encoding="utf-8")
     (nested_dir / "slides.pdf").write_text("binary-ish", encoding="utf-8")
+    (nested_dir / "notes.csv").write_text("a,b,c\n", encoding="utf-8")
 
     collected = collect_supported_local_files(examples_dir)
     write_json_artifact(
@@ -105,7 +105,61 @@ def test_collect_supported_local_files_recurses_and_filters(tmp_path: Path) -> N
         },
     )
 
-    assert collected == [examples_dir / "sample.md", nested_dir / "notes.txt"]
+    assert collected == [examples_dir / "sample.md", nested_dir / "slides.pdf"]
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected_mime_type", "expected_reader"),
+    [
+        ("slides.pdf", "application/pdf", "PDFReader"),
+        (
+            "slides.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "PptxReader",
+        ),
+        (
+            "notes.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "DocxReader",
+        ),
+    ],
+)
+def test_prepare_local_document_uses_llamaindex_for_supported_binary_extensions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    file_name: str,
+    expected_mime_type: str,
+    expected_reader: str,
+) -> None:
+    file_path = tmp_path / file_name
+    file_path.write_bytes(b"placeholder")
+
+    monkeypatch.setattr(
+        "context_service.connectors.local_files._load_llamaindex_documents",
+        lambda _path, _extension: (
+            [
+                type("DocStub", (), {"text": "Section one", "metadata": {"page_label": "1"}})(),
+                type("DocStub", (), {"text": "Section two", "metadata": {"page_label": "2"}})(),
+            ],
+            expected_reader,
+        ),
+    )
+
+    prepared = prepare_local_document(file_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        f"prepare_local_document_uses_llamaindex_for_{file_path.suffix[1:]}",
+        payload={
+            "input_path": file_path,
+            "prepared_document": prepared,
+        },
+    )
+
+    assert prepared.mime_type == expected_mime_type
+    assert prepared.normalized_content == "Section one\n\nSection two"
+    assert prepared.source_metadata["llamaindex_reader"] == expected_reader
+    assert prepared.source_metadata["llamaindex_document_count"] == 2
+    assert prepared.source_metadata["llamaindex_page_labels"] == ["1", "2"]
 
 
 def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.MonkeyPatch) -> None:

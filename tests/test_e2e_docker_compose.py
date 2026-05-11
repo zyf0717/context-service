@@ -6,6 +6,7 @@ import shutil
 
 import pytest
 
+from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from tests.e2e_helpers import REPO_ROOT
 from tests.e2e_helpers import dump_completed_process
 from tests.e2e_helpers import get_free_port
@@ -92,7 +93,7 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
 
             response = post_json(
                 f"http://127.0.0.1:{api_port}/api/retrieve",
-                {"query": "stable content hashing", "limit": 3},
+                {"query": DEFAULT_RETRIEVAL_QUERY, "limit": 3},
             )
             assert response.status_code == 200, response.text
             response_payload = response.json()

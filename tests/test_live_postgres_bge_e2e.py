@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from context_service.config.settings import Settings
 from context_service.connectors import collect_supported_local_files
 from context_service.connectors import ingest_local_file
+from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.retrieval import retrieve_similar_chunks
 from context_service.pipeline import BGE_SMALL_EN_V1_5_MODEL
 from context_service.pipeline import BGE_SMALL_EN_V1_5_QUERY_PREFIX
@@ -25,9 +26,10 @@ from tests.e2e_helpers import truncate_context_tables
     os.environ.get("RUN_BGE_LIVE_DB_E2E") != "1",
     reason="Set RUN_BGE_LIVE_DB_E2E=1 to run the live BGE/Postgres verification.",
 )
-def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve() -> None:
+def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve(pytestconfig: pytest.Config) -> None:
     if importlib.util.find_spec("sentence_transformers") is None:
         pytest.skip("sentence-transformers is not installed in the active environment.")
+    query = str(pytestconfig.getoption("--bge-query")).strip() or DEFAULT_RETRIEVAL_QUERY
 
     settings = Settings(
         database_admin_url="postgresql+psycopg://context_service:context_service@localhost:8101/postgres",
@@ -63,7 +65,7 @@ def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve() -> None:
 
             results = retrieve_similar_chunks(
                 session,
-                "stable content hashing",
+                query,
                 limit=5,
                 settings=settings,
             )
@@ -76,7 +78,7 @@ def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve() -> None:
                     "embedding_model_name": settings.embedding_model_name,
                     "files_ingested": len(ingest_results),
                     "ingest_results": ingest_results,
-                    "query": "stable content hashing",
+                    "query": query,
                     "results": [result.to_dict() for result in results],
                 },
             )

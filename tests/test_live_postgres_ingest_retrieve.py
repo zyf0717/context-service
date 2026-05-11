@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from context_service.connectors import collect_supported_local_files
 from context_service.connectors import ingest_local_file
+from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.retrieval import retrieve_similar_chunks
 from tests.artifacts import write_json_artifact
 from tests.e2e_helpers import REPO_ROOT
@@ -39,7 +40,7 @@ def test_live_postgres_ingest_then_retrieve() -> None:
 
             results = retrieve_similar_chunks(
                 session,
-                "stable content hashing",
+                DEFAULT_RETRIEVAL_QUERY,
                 limit=5,
                 settings=settings,
             )
@@ -50,7 +51,7 @@ def test_live_postgres_ingest_then_retrieve() -> None:
                     "database_url": "postgresql+psycopg://context_service:***@localhost:8101/context_service_test_live_retrieval",
                     "files_ingested": len(ingest_results),
                     "ingest_results": ingest_results,
-                    "query": "stable content hashing",
+                    "query": DEFAULT_RETRIEVAL_QUERY,
                     "results": [result.to_dict() for result in results],
                 },
             )

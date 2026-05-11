@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.connectors import collect_supported_local_files
 from tests.e2e_helpers import REPO_ROOT
 from tests.e2e_helpers import bootstrap_database
@@ -87,7 +88,7 @@ def test_native_python_ingest_embed_store_query_cite() -> None:
         wait_for_http(f"http://127.0.0.1:{port}/api/health")
         response = post_json(
             f"http://127.0.0.1:{port}/api/retrieve",
-            {"query": "stable content hashing", "limit": 3},
+            {"query": DEFAULT_RETRIEVAL_QUERY, "limit": 3},
         )
         assert response.status_code == 200, response.text
         retrieve_payload = response.json()
