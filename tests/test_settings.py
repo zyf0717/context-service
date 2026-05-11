@@ -20,6 +20,9 @@ embedding_backend: hashing
 embedding_model_name: hashing-v1
 embedding_dimensions: 256
 embedding_query_prefix: ""
+chunking_backend: native
+chunk_size_tokens: 128
+chunk_overlap_tokens: 16
 """.strip()
         + "\n",
     )
@@ -33,6 +36,9 @@ embedding_query_prefix: ""
     assert settings.embedding_model_name == "hashing-v1"
     assert settings.embedding_dimensions == 256
     assert settings.embedding_query_prefix == ""
+    assert settings.chunking_backend == "native"
+    assert settings.chunk_size_tokens == 128
+    assert settings.chunk_overlap_tokens == 16
 
 
 def test_environment_overrides_yaml_settings(monkeypatch, tmp_path: Path) -> None:
@@ -105,6 +111,9 @@ port: 9001
 def test_settings_default_to_sentence_transformer_semantic_backend() -> None:
     settings = Settings(_env_file=None)
 
+    assert settings.chunking_backend == "llamaindex_sentence"
+    assert settings.chunk_size_tokens == 256
+    assert settings.chunk_overlap_tokens == 50
     assert settings.embedding_backend == "sentence_transformer"
     assert settings.embedding_model_name == "BAAI/bge-small-en-v1.5"
     assert settings.embedding_dimensions == 384

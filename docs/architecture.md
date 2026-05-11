@@ -94,7 +94,6 @@ context-service/
       config/           # Runtime settings
       workers/          # Background ingestion jobs
       examples/         # Test documents
-      scripts/          # Ad-hoc scripts for development and testing
   alembic/            # Database migration scripts
   tests/              # Unit and integration tests
   alembic.ini         # Alembic configuration

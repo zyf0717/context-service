@@ -137,9 +137,17 @@ def persist_prepared_document(
     *,
     settings: Settings | None = None,
 ) -> LocalFileIngestionResult:
+    chunking_kwargs: dict[str, Any] = {}
+    if settings is not None and settings.chunking_backend == "llamaindex_sentence":
+        chunking_kwargs = {
+            "backend": settings.chunking_backend,
+            "chunk_size_tokens": settings.chunk_size_tokens,
+            "chunk_overlap_tokens": settings.chunk_overlap_tokens,
+        }
     chunk_drafts = chunk_document_content(
         prepared.normalized_content,
         citation_prefix=prepared.display_name,
+        **chunking_kwargs,
     )
     if settings is None:
         chunk_embeddings = embed_chunk_drafts(chunk_drafts)

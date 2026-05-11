@@ -4,10 +4,15 @@ from dataclasses import asdict
 from dataclasses import is_dataclass
 from datetime import date
 from datetime import datetime
+from datetime import timedelta
+from datetime import timezone
 import json
 from pathlib import Path
 from typing import Any
 import uuid
+
+GMT_PLUS_8 = timezone(timedelta(hours=8))
+GENERATED_AT_GMT8_KEY = "generated_at_gmt8"
 
 
 def artifact_dir(*parts: str) -> Path:
@@ -19,7 +24,11 @@ def artifact_dir(*parts: str) -> Path:
 
 def write_json_artifact(*parts: str, payload: Any) -> Path:
     path = artifact_dir(*parts[:-1]) / f"{parts[-1]}.json"
-    path.write_text(json.dumps(_to_jsonable(payload), indent=2, sort_keys=True), encoding="utf-8")
+    jsonable_payload = _to_jsonable(payload)
+    path.write_text(
+        json.dumps(_add_artifact_timestamp(jsonable_payload), indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -27,6 +36,17 @@ def write_text_artifact(*parts: str, content: str) -> Path:
     path = artifact_dir(*parts[:-1]) / f"{parts[-1]}.log"
     path.write_text(content, encoding="utf-8")
     return path
+
+
+def _add_artifact_timestamp(payload: Any) -> Any:
+    if not isinstance(payload, dict):
+        return payload
+    if GENERATED_AT_GMT8_KEY in payload:
+        return payload
+
+    enriched_payload = dict(payload)
+    enriched_payload[GENERATED_AT_GMT8_KEY] = datetime.now(GMT_PLUS_8).isoformat()
+    return enriched_payload
 
 
 def _to_jsonable(value: Any) -> Any:
