@@ -39,6 +39,12 @@ After database initialization, ingest your first document using the CLI:
 context-service ingest-local-file path/to/your/document.md
 ```
 
+Or ingest a directory recursively:
+
+```bash
+context-service ingest-local-file src/context_service/examples
+```
+
 The command outputs JSON with ingestion metrics:
 - `chunk_count`: Number of chunks created
 - `embedding_count`: Number of embeddings generated
@@ -62,6 +68,13 @@ curl -X POST http://localhost:8100/api/retrieve \
 ```
 
 The response includes ranked chunks with citation labels and similarity scores.
+
+The CLI query command defaults to `stable content hashing` and can be overridden:
+
+```bash
+context-service query-similar
+context-service query-similar --query "generic company overview" --limit 5
+```
 
 ## Configuration Management
 
@@ -126,22 +139,20 @@ This saves computation and storage when re-ingesting unchanged files.
 
 ## Chunking Strategy
 
-Documents are split into retrievable chunks using a recursive character text splitter:
+Documents are split into retrievable chunks using the LlamaIndex sentence splitter by default.
 
 ### Parameters
 
-- **Chunk size**: 512 characters (configurable)
-- **Chunk overlap**: 50 characters (configurable)
-- **Separators**: Prioritizes `\n\n` (paragraphs), then `\n` (lines), then ` ` (words)
+- **Chunking backend**: `llamaindex_sentence`
+- **Chunk size**: 256 tokens
+- **Chunk overlap**: 50 tokens
 
 ### Rationale
 
-The 512-character default balances:
-- **Context preservation**: Enough text to capture complete thoughts
-- **Retrieval precision**: Small enough to avoid mixing unrelated topics
-- **Embedding quality**: Fits within the context window of most embedding models
-
-The 50-character overlap ensures that sentences spanning chunk boundaries appear in both chunks, improving retrieval recall for queries matching boundary content.
+This keeps chunking aligned with sentence boundaries and semantic embedding behavior while preserving:
+- deterministic chunk ordering
+- exact citation labels
+- source-relative character offsets for provenance
 
 ### Citation Labels
 

@@ -29,6 +29,13 @@ This repository is an infrastructure module rather than a single chatbot applica
 7. run `context-service serve`
 8. call `POST /api/retrieve` or use `context-service ingest-local-file <path>`
 
+Local ingestion supports:
+
+- plain text: `.txt`, `.md`, `.markdown`
+- document readers via LlamaIndex: `.pdf`, `.pptx`, `.docx`
+
+`context-service ingest-local-file` accepts either a single file or a directory. Directory ingestion is recursive and ingests supported files in nested subfolders.
+
 Default runtime:
 
 - API host `0.0.0.0`
@@ -36,6 +43,7 @@ Default runtime:
 - default semantic backend `sentence_transformer`
 - semantic baseline model `BAAI/bge-small-en-v1.5`
 - persisted vector shape `vector(384)`
+- default retrieval query `stable content hashing`
 
 For deterministic DB-backed tests, set:
 
@@ -90,3 +98,56 @@ The service can be run in two practical modes:
 - local Docker Compose for repeatable development and integration testing
 
 Runtime surfaces such as `context-service serve` and `uvicorn context_service.api.main:app` are verification-only. They do not create databases, install extensions, or run migrations. That work stays behind explicit DB lifecycle commands.
+
+## Common Commands
+
+Ingest one file:
+
+```bash
+context-service ingest-local-file path/to/document.md
+```
+
+Ingest a directory recursively:
+
+```bash
+context-service ingest-local-file src/context_service/examples
+```
+
+Query with the default retrieval prompt:
+
+```bash
+context-service query-similar
+```
+
+Override the query explicitly:
+
+```bash
+context-service query-similar --query "generic company overview" --limit 5
+```
+
+Query over HTTP:
+
+```bash
+curl -X POST http://localhost:8100/api/retrieve \
+  -H "Content-Type: application/json" \
+  -d '{"query": "stable content hashing", "limit": 5}'
+```
+
+## Live BGE E2E
+
+Run the live Postgres + BGE verification with the default query:
+
+```bash
+RUN_BGE_LIVE_DB_E2E=1 \
+conda run -n context-service \
+python -m pytest tests/test_live_postgres_bge_e2e.py -q
+```
+
+Override the retrieval query for that pytest workflow:
+
+```bash
+RUN_BGE_LIVE_DB_E2E=1 \
+conda run -n context-service \
+python -m pytest tests/test_live_postgres_bge_e2e.py -q \
+  --bge-query "generic company overview"
+```
