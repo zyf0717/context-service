@@ -227,5 +227,8 @@ tmp/test_artifacts/*
 !tmp/test_artifacts/.gitkeep
 .vscode/
 
+# Keep only top-level example files under src/context_service/examples
+src/context_service/examples/*/
+
 # Agent
 AGENTS.md

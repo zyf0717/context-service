@@ -6,6 +6,7 @@ from pathlib import Path
 import typer
 import uvicorn
 
+from context_service.connectors import ingest_local_path
 from context_service.connectors import ingest_local_file
 from context_service.config.settings import get_settings
 from context_service.db import ensure_vector_extension
@@ -56,7 +57,10 @@ def ingest_local_file_command(path: Path) -> None:
     verify_database_runtime(settings)
 
     with session_scope() as session:
-        result = ingest_local_file(session, path, settings=settings)
+        if path.expanduser().resolve().is_dir():
+            result = ingest_local_path(session, path, settings=settings)
+        else:
+            result = ingest_local_file(session, path, settings=settings)
         session.commit()
 
     logger.info("Local file ingestion completed", extra=result.to_dict())

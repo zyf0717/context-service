@@ -6,8 +6,11 @@ import uuid
 
 import pytest
 
+from context_service.connectors.local_files import collect_supported_local_files
+from context_service.connectors.local_files import LocalFileIngestionResult
 from context_service.connectors.local_files import PreparedLocalDocument
 from context_service.connectors.local_files import ingest_local_file
+from context_service.connectors.local_files import ingest_local_path
 from context_service.connectors.local_files import normalize_document_content
 from context_service.connectors.local_files import persist_prepared_document
 from context_service.connectors.local_files import prepare_local_document
@@ -84,6 +87,27 @@ def test_normalize_document_content_rewrites_newlines() -> None:
     assert output == "a\nb\nc"
 
 
+def test_collect_supported_local_files_recurses_and_filters(tmp_path: Path) -> None:
+    examples_dir = tmp_path / "examples"
+    nested_dir = examples_dir / "nested"
+    nested_dir.mkdir(parents=True)
+    (examples_dir / "sample.md").write_text("# Sample\n", encoding="utf-8")
+    (nested_dir / "notes.txt").write_text("body\n", encoding="utf-8")
+    (nested_dir / "slides.pdf").write_text("binary-ish", encoding="utf-8")
+
+    collected = collect_supported_local_files(examples_dir)
+    write_json_artifact(
+        "local_file_ingestion",
+        "collect_supported_local_files_recurses_and_filters",
+        payload={
+            "input_path": examples_dir,
+            "output_paths": collected,
+        },
+    )
+
+    assert collected == [examples_dir / "sample.md", nested_dir / "notes.txt"]
+
+
 def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.MonkeyPatch) -> None:
     prepared = PreparedLocalDocument(
         source_path=Path("/tmp/notes.md"),
@@ -156,6 +180,49 @@ def test_ingest_local_file_creates_source_and_document(monkeypatch: pytest.Monke
     assert any(isinstance(entity, Document) for entity in session.added)
     assert any(isinstance(entity, Chunk) for entity in session.added)
     assert any(isinstance(entity, Embedding) for entity in session.added)
+
+
+def test_ingest_local_path_ingests_supported_files_in_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first_file = tmp_path / "sample.md"
+    second_dir = tmp_path / "nested"
+    second_file = second_dir / "notes.txt"
+    second_dir.mkdir()
+    first_file.write_text("# Sample\n", encoding="utf-8")
+    second_file.write_text("Body\n", encoding="utf-8")
+    session = FakeSession()
+
+    monkeypatch.setattr(
+        "context_service.connectors.local_files.ingest_local_file",
+        lambda _session, file_path, **_kwargs: LocalFileIngestionResult(
+            source_file_id=str(uuid.uuid4()),
+            document_id=str(uuid.uuid4()),
+            chunk_count=1,
+            embedding_count=1,
+            embedding_dimensions=16,
+            embedding_model="hashing-v1",
+            source_created=True,
+            document_created=True,
+            source_uri=f"file://{Path(file_path)}",
+            content_hash=Path(file_path).name,
+            mime_type="text/markdown" if Path(file_path).suffix == ".md" else "text/plain",
+        ),
+    )
+
+    result = ingest_local_path(session, tmp_path)
+    write_json_artifact(
+        "local_file_ingestion",
+        "ingest_local_path_ingests_supported_files_in_directory",
+        payload={
+            "input_path": tmp_path,
+            "result": result,
+        },
+    )
+
+    assert result.files_discovered == 2
+    assert result.files_ingested == 2
+    assert [entry["file"] for entry in result.results] == ["sample.md", "notes.txt"]
 
 
 def test_ingest_local_file_reuses_existing_document(monkeypatch: pytest.MonkeyPatch) -> None:

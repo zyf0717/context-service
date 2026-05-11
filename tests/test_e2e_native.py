@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from context_service.connectors import collect_supported_local_files
 from tests.e2e_helpers import REPO_ROOT
 from tests.e2e_helpers import bootstrap_database
 from tests.e2e_helpers import database_is_available
@@ -51,32 +52,28 @@ def test_native_python_ingest_embed_store_query_cite() -> None:
         "CONTEXT_SERVICE_PORT": str(port),
     }
 
-    # Ingest all example files
     examples_dir = REPO_ROOT / "src" / "context_service" / "examples"
-    example_files = sorted(examples_dir.glob("*.md")) + sorted(examples_dir.glob("*.txt"))
-    ingest_results = []
+    example_files = collect_supported_local_files(examples_dir)
+    ingest = run_command(
+        [
+            "conda",
+            "run",
+            "-n",
+            "context-service",
+            "python",
+            "-m",
+            "context_service.cli.main",
+            "ingest-local-file",
+            str(examples_dir),
+        ],
+        cwd=REPO_ROOT,
+        env_overrides=env,
+    )
+    assert ingest.returncode == 0, ingest.stderr
+    ingest_payload = parse_json_output(ingest.stdout)
+    ingest_results = ingest_payload["results"]
 
-    for example_file in example_files:
-        ingest = run_command(
-            [
-                "conda",
-                "run",
-                "-n",
-                "context-service",
-                "python",
-                "-m",
-                "context_service.cli.main",
-                "ingest-local-file",
-                str(example_file),
-            ],
-            cwd=REPO_ROOT,
-            env_overrides=env,
-        )
-        assert ingest.returncode == 0, f"{example_file.name}: {ingest.stderr}"
-        ingest_payload = parse_json_output(ingest.stdout)
-        ingest_results.append({"file": example_file.name, "result": ingest_payload})
-
-    write_json(ingest_output, {"files_ingested": len(ingest_results), "results": ingest_results})
+    write_json(ingest_output, ingest_payload)
 
     process = run_python_module(
         ["serve", "--host", "127.0.0.1", "--port", str(port)],
@@ -101,7 +98,7 @@ def test_native_python_ingest_embed_store_query_cite() -> None:
 
     summary = {
         "database_url": "postgresql+psycopg://context_service:***@localhost:8101/context_service_test_native",
-        "files_ingested": len(ingest_results),
+        "files_ingested": ingest_payload["files_ingested"],
         "ingest_results": ingest_results,
         "retrieve": retrieve_payload,
         "server_stderr": server_stderr.read_text(encoding="utf-8"),
@@ -110,6 +107,7 @@ def test_native_python_ingest_embed_store_query_cite() -> None:
     write_json(summary_output, summary)
 
     # Verify we ingested multiple files
+    assert ingest_payload["files_discovered"] == len(example_files)
     assert len(ingest_results) >= 3
     total_chunks = sum(r["result"]["chunk_count"] for r in ingest_results)
     total_embeddings = sum(r["result"]["embedding_count"] for r in ingest_results)

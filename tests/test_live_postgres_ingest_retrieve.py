@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from context_service.connectors import collect_supported_local_files
 from context_service.connectors import ingest_local_file
 from context_service.retrieval import retrieve_similar_chunks
 from tests.artifacts import write_json_artifact
@@ -23,7 +24,7 @@ def test_live_postgres_ingest_then_retrieve() -> None:
     truncate_context_tables(settings)
 
     examples_dir = REPO_ROOT / "src" / "context_service" / "examples"
-    example_files = sorted(examples_dir.glob("*.md")) + sorted(examples_dir.glob("*.txt"))
+    example_files = collect_supported_local_files(examples_dir)
 
     engine = create_engine(settings.database_url, future=True, pool_pre_ping=True)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)

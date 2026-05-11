@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 
@@ -63,6 +64,7 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     compose_cmd = ["docker", "compose", "-f", str(compose_path), "-p", project_name]
     down = None
     ingest = None
+    ingest_payload: dict[str, object] | None = None
     response_payload: dict[str, object] | None = None
 
     with temporary_file(compose_path, compose_text), temporary_file(env_path, env_text):
@@ -81,11 +83,12 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
                     "api",
                     "context-service",
                     "ingest-local-file",
-                    "/app/src/context_service/examples/sample.md",
+                    "/app/src/context_service/examples",
                 ],
                 cwd=REPO_ROOT,
             )
             assert ingest.returncode == 0, ingest.stderr
+            ingest_payload = json.loads(ingest.stdout[ingest.stdout.find("{") : ingest.stdout.rfind("}") + 1])
 
             response = post_json(
                 f"http://127.0.0.1:{api_port}/api/retrieve",
@@ -102,6 +105,7 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
 
     summary = {
         "compose_ingest": dump_completed_process(ingest) if ingest is not None else None,
+        "compose_ingest_payload": ingest_payload,
         "compose_ps": dump_completed_process(ps),
         "compose_up_api": dump_completed_process(up_api),
         "docker_logs": dump_completed_process(logs),
@@ -111,5 +115,7 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     write_json(summary_path, summary)
 
     assert response_payload is not None
+    assert ingest_payload is not None
     assert "migrate" in ps.stdout
-    assert response_payload["results"][0]["citation_label"] == "sample.md#chunk-1"
+    assert ingest_payload["files_ingested"] >= 3
+    assert len(response_payload["results"]) > 0

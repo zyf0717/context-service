@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from context_service.config.settings import Settings
+from context_service.connectors import collect_supported_local_files
 from context_service.connectors import ingest_local_file
 from context_service.retrieval import retrieve_similar_chunks
 from context_service.pipeline import BGE_SMALL_EN_V1_5_MODEL
@@ -47,7 +48,7 @@ def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve() -> None:
     truncate_context_tables(settings)
 
     examples_dir = REPO_ROOT / "src" / "context_service" / "examples"
-    example_files = sorted(examples_dir.glob("*.md")) + sorted(examples_dir.glob("*.txt"))
+    example_files = collect_supported_local_files(examples_dir)
 
     engine = create_engine(settings.database_url, future=True, pool_pre_ping=True)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)

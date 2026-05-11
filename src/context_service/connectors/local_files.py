@@ -70,6 +70,42 @@ class LocalFileIngestionResult:
         return asdict(self)
 
 
+@dataclass(frozen=True, slots=True)
+class LocalPathIngestionResult:
+    input_path: str
+    resolved_path: str
+    files_discovered: int
+    files_ingested: int
+    results: list[dict[str, Any]]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def collect_supported_local_files(path: str | Path) -> list[Path]:
+    root_path = Path(path).expanduser().resolve()
+    if not root_path.exists():
+        raise FileNotFoundError(f"Local path does not exist: {root_path}")
+
+    if root_path.is_file():
+        return [root_path]
+    if not root_path.is_dir():
+        raise ValueError(f"Local path is neither a file nor a directory: {root_path}")
+
+    supported_files = [
+        candidate
+        for candidate in root_path.rglob("*")
+        if candidate.is_file() and candidate.suffix.lower() in SUPPORTED_TEXT_EXTENSIONS
+    ]
+    supported_files.sort(
+        key=lambda candidate: (
+            len(candidate.relative_to(root_path).parts),
+            candidate.relative_to(root_path).as_posix(),
+        )
+    )
+    return supported_files
+
+
 def prepare_local_document(path: str | Path) -> PreparedLocalDocument:
     source_path = Path(path).expanduser().resolve()
 
@@ -129,6 +165,37 @@ def ingest_local_file(
 ) -> LocalFileIngestionResult:
     prepared = prepare_local_document(path)
     return persist_prepared_document(session, prepared, settings=settings)
+
+
+def ingest_local_path(
+    session: Session,
+    path: str | Path,
+    *,
+    settings: Settings | None = None,
+) -> LocalPathIngestionResult:
+    resolved_path = Path(path).expanduser().resolve()
+    supported_files = collect_supported_local_files(resolved_path)
+    if not supported_files:
+        raise ValueError(f"Local directory does not contain supported files: {resolved_path}")
+
+    results: list[dict[str, Any]] = []
+    for local_file in supported_files:
+        ingestion_result = ingest_local_file(session, local_file, settings=settings)
+        results.append(
+            {
+                "file": local_file.name,
+                "path": str(local_file),
+                "result": ingestion_result.to_dict(),
+            }
+        )
+
+    return LocalPathIngestionResult(
+        input_path=str(path),
+        resolved_path=str(resolved_path),
+        files_discovered=len(supported_files),
+        files_ingested=len(results),
+        results=results,
+    )
 
 
 def persist_prepared_document(
