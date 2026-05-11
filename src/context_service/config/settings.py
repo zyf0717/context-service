@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://context_service:context_service@localhost:5432/context_service"
     )
-    embedding_backend: Literal["hashing", "remote_http", "onnx", "sentence_transformer"] = "remote_http"
+    embedding_backend: Literal["hashing", "remote_http", "onnx", "sentence_transformer"] = "sentence_transformer"
     embedding_model_name: str = BGE_SMALL_EN_V1_5_MODEL
     embedding_dimensions: int = BGE_SMALL_EN_V1_5_DIMENSIONS
     embedding_query_prefix: str = BGE_SMALL_EN_V1_5_QUERY_PREFIX

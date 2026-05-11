@@ -33,7 +33,7 @@ Default runtime:
 
 - API host `0.0.0.0`
 - API port `8100`
-- default semantic backend `remote_http`
+- default semantic backend `sentence_transformer`
 - semantic baseline model `BAAI/bge-small-en-v1.5`
 - persisted vector shape `vector(384)`
 

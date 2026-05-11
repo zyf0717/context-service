@@ -102,10 +102,10 @@ port: 9001
     assert settings.port == 9020
 
 
-def test_settings_default_to_remote_http_semantic_backend() -> None:
+def test_settings_default_to_sentence_transformer_semantic_backend() -> None:
     settings = Settings(_env_file=None)
 
-    assert settings.embedding_backend == "remote_http"
+    assert settings.embedding_backend == "sentence_transformer"
     assert settings.embedding_model_name == "BAAI/bge-small-en-v1.5"
     assert settings.embedding_dimensions == 384
     assert settings.embedding_remote_url is None
