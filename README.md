@@ -46,7 +46,7 @@ Default runtime:
 - persisted vector shape `vector(384)`
 - default retrieval query `stable content hashing`
 
-For deterministic DB-backed tests, set:
+Hashing is test-only. For deterministic DB-backed tests, set:
 
 - `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`
 - `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`

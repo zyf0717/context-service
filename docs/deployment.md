@@ -41,7 +41,7 @@ Native app plus Compose Postgres:
 4. choose an embedding path:
    - `remote_http` plus `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL` for constrained production-like testing
    - `onnx` as the default local lightweight semantic path
-   - `hashing` for deterministic smoke tests only
+   - `hashing` only for deterministic test/smoke-test flows, not the normal runtime path
 5. run `context-service db init`
 6. run `context-service serve --host 0.0.0.0 --port 8100`
 

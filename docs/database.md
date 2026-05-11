@@ -42,7 +42,7 @@ Current persisted vector contract:
 - the persisted vector column is `vector(384)`
 - the semantic baseline model is `BAAI/bge-small-en-v1.5`
 - constrained deployments are expected to reach that baseline via `remote_http` or `onnx`
-- `hashing-v1` is allowed for deterministic testing, but persisted dimensions still must match `384`
+- `hashing-v1` is allowed only for deterministic tests, but persisted dimensions still must match `384`
 
 If runtime settings do not match the persisted contract, ingestion and retrieval fail fast.
 

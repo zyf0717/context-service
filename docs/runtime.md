@@ -79,7 +79,7 @@ Embedding modes:
 - preferred constrained production path: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
 - local lightweight semantic path: use the default `onnx` backend from `config.yaml`, `CONTEXT_SERVICE_EMBEDDING_DEVICE=cpu`, and `CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=forbid`
 - optional heavier local/GPU path: install `.[sentence-transformers]`, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`, choose `CONTEXT_SERVICE_EMBEDDING_DEVICE` such as `cuda`, `mps`, or `rocm`, and usually set `CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=require`
-- deterministic test scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
+- deterministic test-only scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
 
 Local embedding runtimes run a startup preflight. The service uses PyTorch as the truth source for `sentence_transformer` devices and ONNX Runtime providers as the truth source for `onnx`. If an accelerator request fails preflight, the service logs a warning and falls back to `onnx` on `cpu`.
 

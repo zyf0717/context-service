@@ -232,3 +232,9 @@ src/context_service/examples/*/
 
 # Agent
 AGENTS.md
+
+# Nohup
+nohup.out
+
+# cron jobs
+cron.sh

@@ -165,9 +165,9 @@ Each chunk receives a human-readable label like `sample.md#chunk-3`. These label
 
 The service supports multiple embedding backends:
 
-### Hashing Backend (Testing)
+### Hashing Backend (Test-Only)
 
-For development and testing, a deterministic hashing backend generates fixed 384-dimensional vectors from chunk content. This backend:
+For deterministic tests, a hashing backend generates fixed 384-dimensional vectors from chunk content. This backend:
 - Requires no model downloads
 - Produces consistent results across platforms
 - Enables fast test execution

@@ -58,7 +58,7 @@ flowchart TD
     T --> U[Normalize text and compute SHA-256 hash]
     U --> V[chunk_document_content]
     V --> W{Embedding backend}
-    W --> X[hashing-v1 deterministic baseline]
+    W --> X[hashing-v1 test-only deterministic baseline]
     W --> Y[onnx BAAI/bge-small-en-v1.5]
     X --> ZA[Validate backend, model, dimension]
     Y --> ZA

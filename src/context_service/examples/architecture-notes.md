@@ -37,7 +37,7 @@ Chunk boundaries respect paragraph and sentence structure when possible, avoidin
 
 ### Embeddings Layer
 
-Each chunk is embedded using the configured embedding backend. The service supports deterministic hashing for testing, a remote HTTP semantic path for constrained deployments, an ONNX path for lightweight local semantics, and the optional sentence-transformers path for heavy local BGE inference. Embeddings are stored as pgvector types, enabling efficient cosine similarity search.
+Each chunk is embedded using the configured embedding backend. The service supports deterministic hashing for tests only, a remote HTTP semantic path for constrained deployments, an ONNX path for lightweight local semantics, and the optional sentence-transformers path for heavy local BGE inference. Embeddings are stored as pgvector types, enabling efficient cosine similarity search.
 
 The embedding model name and dimensions are persisted alongside each embedding vector. This allows multiple embedding strategies to coexist in the same database during A/B testing or model migration scenarios.
 
