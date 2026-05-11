@@ -18,6 +18,8 @@ def test_query_similar_command_uses_default_query(monkeypatch) -> None:
 
     monkeypatch.setattr("context_service.cli.main.get_settings", lambda: object())
     monkeypatch.setattr("context_service.cli.main.configure_logging", lambda *_: None)
+    monkeypatch.setattr("context_service.cli.main.get_logger", lambda *_: type("Logger", (), {"warning": lambda *_a, **_k: None})())
+    monkeypatch.setattr("context_service.cli.main.verify_embedding_runtime", lambda *_: {"warnings": []})
     monkeypatch.setattr("context_service.cli.main.verify_database_runtime", lambda *_: None)
 
     class _FakeSession:
@@ -61,6 +63,8 @@ def test_query_similar_command_allows_query_override(monkeypatch) -> None:
 
     monkeypatch.setattr("context_service.cli.main.get_settings", lambda: object())
     monkeypatch.setattr("context_service.cli.main.configure_logging", lambda *_: None)
+    monkeypatch.setattr("context_service.cli.main.get_logger", lambda *_: type("Logger", (), {"warning": lambda *_a, **_k: None})())
+    monkeypatch.setattr("context_service.cli.main.verify_embedding_runtime", lambda *_: {"warnings": []})
     monkeypatch.setattr("context_service.cli.main.verify_database_runtime", lambda *_: None)
 
     class _FakeSession:

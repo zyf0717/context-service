@@ -14,9 +14,18 @@ from context_service.pipeline.embedding import BGE_SMALL_EN_V1_5_MODEL
 from context_service.pipeline.embedding import HASHING_EMBEDDING_MODEL
 from context_service.pipeline.runtime_embedding import _configure_huggingface_download_behavior
 from context_service.pipeline.runtime_embedding import _ensure_model_downloaded
+from context_service.pipeline.runtime_embedding import clear_runtime_embedding_caches
 from context_service.pipeline.runtime_embedding import embed_chunk_drafts_runtime
 from context_service.pipeline.runtime_embedding import embed_query_text_runtime
+from context_service.pipeline.runtime_embedding import verify_embedding_runtime
 from tests.artifacts import write_json_artifact
+
+
+@pytest.fixture(autouse=True)
+def clear_runtime_caches() -> None:
+    clear_runtime_embedding_caches()
+    yield
+    clear_runtime_embedding_caches()
 
 
 def test_embed_chunk_drafts_runtime_uses_hashing_backend_settings() -> None:
@@ -61,6 +70,7 @@ def test_embed_query_text_runtime_uses_sentence_transformer_backend(monkeypatch)
         "context_service.pipeline.runtime_embedding._get_sentence_transformer_model",
         lambda *_args: SentenceTransformerStub(),
     )
+    monkeypatch.setattr("context_service.pipeline.runtime_embedding._import_torch", lambda: object())
     settings = Settings(
         embedding_backend="sentence_transformer",
         embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
@@ -161,6 +171,210 @@ def test_embed_chunk_drafts_runtime_uses_onnx_backend(monkeypatch) -> None:
     assert embeddings[0].embedding_model == BGE_SMALL_EN_V1_5_MODEL
     assert embeddings[0].dimensions == BGE_SMALL_EN_V1_5_DIMENSIONS
     assert captured["texts"] == ["Stable retrieval systems need lightweight semantic embeddings."]
+
+
+def test_verify_embedding_runtime_falls_back_to_onnx_cpu_when_sentence_transformer_cuda_fails(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._preflight_sentence_transformer_runtime",
+        lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("PyTorch CUDA runtime is not available.")),
+    )
+
+    class FastEmbedStub:
+        def embed(self, texts):
+            return [[0.125] * BGE_SMALL_EN_V1_5_DIMENSIONS for _ in texts]
+
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_fastembed_model",
+        lambda *_args: FastEmbedStub(),
+    )
+
+    settings = Settings(
+        embedding_backend="sentence_transformer",
+        embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+        embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+        embedding_device="cuda",
+        embedding_device_policy="require",
+    )
+
+    status = verify_embedding_runtime(settings)
+
+    assert status["configured_backend"] == "sentence_transformer"
+    assert status["effective_backend"] == "onnx"
+    assert status["effective_device"] == "cpu"
+    assert status["providers"] == ["CPUExecutionProvider"]
+    assert status["warnings"]
+
+
+def test_embed_query_text_runtime_uses_onnx_fallback_when_gpu_preflight_fails(monkeypatch) -> None:
+    captured = {}
+
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._preflight_sentence_transformer_runtime",
+        lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("PyTorch CUDA runtime is not available.")),
+    )
+
+    class FastEmbedStub:
+        def embed(self, texts):
+            captured["texts"] = texts
+            return [[0.125] * BGE_SMALL_EN_V1_5_DIMENSIONS]
+
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_fastembed_model",
+        lambda *_args: FastEmbedStub(),
+    )
+
+    embedding = embed_query_text_runtime(
+        "stable hashing",
+        settings=Settings(
+            embedding_backend="sentence_transformer",
+            embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+            embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+            embedding_query_prefix="Represent this sentence for searching relevant passages: ",
+            embedding_device="cuda",
+            embedding_device_policy="require",
+        ),
+    )
+
+    assert embedding.embedding_model == BGE_SMALL_EN_V1_5_MODEL
+    assert embedding.dimensions == BGE_SMALL_EN_V1_5_DIMENSIONS
+    assert captured["texts"] == ["Represent this sentence for searching relevant passages: stable hashing"]
+
+
+def test_verify_embedding_runtime_supports_metal_sentence_transformer(monkeypatch) -> None:
+    captured = {}
+
+    class MPSBackendStub:
+        @staticmethod
+        def is_available() -> bool:
+            return True
+
+        @staticmethod
+        def is_built() -> bool:
+            return True
+
+    class TorchStub:
+        backends = type("Backends", (), {"mps": MPSBackendStub()})
+
+        @staticmethod
+        def zeros(*_args, device: str):
+            captured["device"] = device
+            return [0.0]
+
+    class SentenceTransformerStub:
+        def encode(self, *_args, **_kwargs):
+            return [[0.25] * BGE_SMALL_EN_V1_5_DIMENSIONS]
+
+    monkeypatch.setattr("context_service.pipeline.runtime_embedding._import_torch", lambda: TorchStub())
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_sentence_transformer_model",
+        lambda *_args: SentenceTransformerStub(),
+    )
+
+    status = verify_embedding_runtime(
+        Settings(
+            embedding_backend="sentence_transformer",
+            embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+            embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+            embedding_device="metal",
+            embedding_device_policy="auto",
+        )
+    )
+
+    assert status["effective_backend"] == "sentence_transformer"
+    assert status["effective_device"] == "mps"
+    assert captured["device"] == "mps"
+
+
+def test_verify_embedding_runtime_supports_rocm_sentence_transformer(monkeypatch) -> None:
+    captured = {}
+
+    class CudaStub:
+        @staticmethod
+        def is_available() -> bool:
+            return True
+
+        @staticmethod
+        def device_count() -> int:
+            return 1
+
+    class TorchStub:
+        cuda = CudaStub()
+        version = type("Version", (), {"cuda": None, "hip": "6.0"})
+
+        @staticmethod
+        def zeros(*_args, device: str):
+            captured["device"] = device
+            return [0.0]
+
+    class SentenceTransformerStub:
+        def encode(self, *_args, **_kwargs):
+            return [[0.25] * BGE_SMALL_EN_V1_5_DIMENSIONS]
+
+    monkeypatch.setattr("context_service.pipeline.runtime_embedding._import_torch", lambda: TorchStub())
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_sentence_transformer_model",
+        lambda *_args: SentenceTransformerStub(),
+    )
+
+    status = verify_embedding_runtime(
+        Settings(
+            embedding_backend="sentence_transformer",
+            embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+            embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+            embedding_device="rocm",
+            embedding_device_policy="auto",
+        )
+    )
+
+    assert status["effective_backend"] == "sentence_transformer"
+    assert status["effective_device"] == "cuda"
+    assert captured["device"] == "cuda"
+
+
+def test_verify_embedding_runtime_falls_back_to_onnx_cpu_when_metal_provider_is_missing(
+    monkeypatch,
+) -> None:
+    class FastEmbedStub:
+        def embed(self, texts):
+            return [[0.125] * BGE_SMALL_EN_V1_5_DIMENSIONS for _ in texts]
+
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_onnx_available_providers",
+        lambda: ("CPUExecutionProvider",),
+    )
+    monkeypatch.setattr(
+        "context_service.pipeline.runtime_embedding._get_fastembed_model",
+        lambda *_args: FastEmbedStub(),
+    )
+
+    status = verify_embedding_runtime(
+        Settings(
+            embedding_backend="onnx",
+            embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+            embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+            embedding_device="mps",
+            embedding_device_policy="auto",
+        )
+    )
+
+    assert status["configured_backend"] == "onnx"
+    assert status["effective_backend"] == "onnx"
+    assert status["effective_device"] == "cpu"
+    assert status["warnings"]
+
+
+def test_verify_embedding_runtime_rejects_invalid_device_string() -> None:
+    with pytest.raises(RuntimeError, match="embedding_device must be one of"):
+        verify_embedding_runtime(
+            Settings(
+                embedding_backend="onnx",
+                embedding_model_name=BGE_SMALL_EN_V1_5_MODEL,
+                embedding_dimensions=BGE_SMALL_EN_V1_5_DIMENSIONS,
+                embedding_device="banana",
+            )
+        )
 
 
 def test_configure_huggingface_download_behavior_disables_xet(monkeypatch) -> None:

@@ -10,7 +10,8 @@ from context_service.retrieval.vector_search import RetrievedChunk
 from tests.artifacts import write_json_artifact
 
 
-def test_healthcheck() -> None:
+def test_healthcheck(monkeypatch) -> None:
+    monkeypatch.setattr("context_service.api.main.verify_embedding_runtime", lambda *_: {"warnings": []})
     with TestClient(create_app(enable_db_lifecycle=False)) as client:
         response = client.get("/api/health")
 
@@ -19,6 +20,8 @@ def test_healthcheck() -> None:
 
 
 def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
+    monkeypatch.setattr("context_service.api.main.verify_embedding_runtime", lambda *_: {"warnings": []})
+
     @contextmanager
     def fake_session_scope():
         yield object()
@@ -58,7 +61,8 @@ def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
     assert response.json()["results"][0]["citation_label"] == "sample.md#chunk-1"
 
 
-def test_retrieve_endpoint_validates_request() -> None:
+def test_retrieve_endpoint_validates_request(monkeypatch) -> None:
+    monkeypatch.setattr("context_service.api.main.verify_embedding_runtime", lambda *_: {"warnings": []})
     with TestClient(create_app(enable_db_lifecycle=False)) as client:
         response = client.post("/api/retrieve", json={"query": "", "limit": 0})
 
@@ -66,15 +70,21 @@ def test_retrieve_endpoint_validates_request() -> None:
 
 
 def test_app_startup_uses_runtime_verification(monkeypatch) -> None:
-    calls: list[object] = []
+    db_calls: list[object] = []
+    embedding_calls: list[object] = []
 
     monkeypatch.setattr(
         "context_service.api.main.verify_database_runtime",
-        lambda settings: calls.append(settings),
+        lambda settings: db_calls.append(settings),
+    )
+    monkeypatch.setattr(
+        "context_service.api.main.verify_embedding_runtime",
+        lambda settings: embedding_calls.append(settings) or {"warnings": []},
     )
 
     with TestClient(create_app(enable_db_lifecycle=True)) as client:
         response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert len(calls) == 1
+    assert len(embedding_calls) == 1
+    assert len(db_calls) == 1

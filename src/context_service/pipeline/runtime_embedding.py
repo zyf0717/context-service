@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 import json
 import os
 from typing import TYPE_CHECKING
+from typing import Literal
 from urllib.error import HTTPError
 from urllib.error import URLError
 from urllib.request import Request
@@ -22,6 +24,73 @@ from context_service.pipeline.embedding import validate_runtime_embedding_config
 
 if TYPE_CHECKING:
     from context_service.config.settings import Settings
+
+
+DevicePolicy = Literal["require", "auto", "forbid"]
+RuntimeBackend = Literal["hashing", "remote_http", "onnx", "sentence_transformer"]
+RuntimeKind = Literal["none", "onnx", "sentence_transformer"]
+AcceleratorKind = Literal["cpu", "cuda", "rocm", "mps"]
+_ONNX_PROVIDER_BY_ACCELERATOR = {
+    "cuda": "CUDAExecutionProvider",
+    "rocm": "ROCMExecutionProvider",
+    "mps": "CoreMLExecutionProvider",
+}
+_RUNTIME_PREFLIGHT_TEXT = "Embedding runtime preflight."
+
+
+@dataclass(frozen=True, slots=True)
+class _EmbeddingDeviceRequest:
+    raw: str
+    kind: AcceleratorKind
+    index: int | None
+
+    @property
+    def is_accelerator(self) -> bool:
+        return self.kind != "cpu"
+
+    @property
+    def runtime_device(self) -> str:
+        if self.kind == "cpu":
+            return "cpu"
+        if self.kind == "mps":
+            return "mps"
+        if self.index is None:
+            return "cuda"
+        return f"cuda:{self.index}"
+
+    @property
+    def display_name(self) -> str:
+        if self.kind == "cpu":
+            return "cpu"
+        if self.kind == "mps":
+            return "mps"
+        if self.index is None:
+            return self.kind
+        return f"{self.kind}:{self.index}"
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingRuntimeResolution:
+    configured_backend: RuntimeBackend
+    effective_backend: RuntimeBackend
+    requested_device: str
+    effective_device: str
+    device_policy: DevicePolicy
+    runtime_kind: RuntimeKind
+    providers: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "configured_backend": self.configured_backend,
+            "effective_backend": self.effective_backend,
+            "requested_device": self.requested_device,
+            "effective_device": self.effective_device,
+            "device_policy": self.device_policy,
+            "runtime_kind": self.runtime_kind,
+            "providers": list(self.providers),
+            "warnings": list(self.warnings),
+        }
 
 
 def embed_chunk_drafts_runtime(
@@ -109,21 +178,24 @@ def _embed_texts_runtime(
     settings: Settings,
     input_type: str,
 ) -> list[object]:
-    if settings.embedding_backend == "remote_http":
+    resolution = _resolve_embedding_runtime(settings)
+
+    if resolution.effective_backend == "remote_http":
         return _embed_texts_via_remote_http(texts, settings=settings, input_type=input_type)
 
-    if settings.embedding_backend == "onnx":
+    if resolution.effective_backend == "onnx":
         model = _get_fastembed_model(
             settings.embedding_model_name,
-            settings.embedding_device,
+            resolution.effective_device,
             settings.embedding_cache_directory,
+            resolution.providers or None,
         )
         return list(model.embed(texts))
 
-    if settings.embedding_backend == "sentence_transformer":
+    if resolution.effective_backend == "sentence_transformer":
         model = _get_sentence_transformer_model(
             settings.embedding_model_name,
-            settings.embedding_device,
+            resolution.effective_device,
             settings.embedding_cache_directory,
         )
         return model.encode(
@@ -133,7 +205,16 @@ def _embed_texts_runtime(
             show_progress_bar=False,
         )
 
-    raise ValueError(f"Unsupported embedding backend: {settings.embedding_backend!r}.")
+    raise ValueError(f"Unsupported embedding backend: {resolution.effective_backend!r}.")
+
+
+def verify_embedding_runtime(settings: Settings) -> dict[str, object]:
+    validate_runtime_embedding_configuration(
+        embedding_backend=settings.embedding_backend,
+        embedding_model_name=settings.embedding_model_name,
+        embedding_dimensions=settings.embedding_dimensions,
+    )
+    return _resolve_embedding_runtime(settings).to_dict()
 
 
 @lru_cache(maxsize=4)
@@ -159,7 +240,12 @@ def _get_sentence_transformer_model(model_name: str, device: str, cache_director
 
 
 @lru_cache(maxsize=4)
-def _get_fastembed_model(model_name: str, device: str, cache_directory: str | None):
+def _get_fastembed_model(
+    model_name: str,
+    device: str,
+    cache_directory: str | None,
+    providers: tuple[str, ...] | None = None,
+):
     try:
         from fastembed import TextEmbedding
     except ImportError as exc:
@@ -171,9 +257,8 @@ def _get_fastembed_model(model_name: str, device: str, cache_directory: str | No
     if cache_directory:
         model_kwargs["cache_dir"] = cache_directory
 
-    providers = _get_onnx_execution_providers(device)
     if providers:
-        model_kwargs["providers"] = providers
+        model_kwargs["providers"] = list(providers)
 
     return TextEmbedding(**model_kwargs)
 
@@ -312,13 +397,280 @@ def _build_remote_http_headers(settings: Settings) -> dict[str, str]:
     return headers
 
 
-def _get_onnx_execution_providers(device: str) -> list[str] | None:
-    normalized_device = device.strip().casefold()
-    if normalized_device in {"", "cpu"}:
-        return None
-    if normalized_device in {"gpu"} or normalized_device.startswith("cuda"):
-        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
-    return None
+def clear_runtime_embedding_caches() -> None:
+    _resolve_embedding_runtime_cached.cache_clear()
+    _get_sentence_transformer_model.cache_clear()
+    _get_fastembed_model.cache_clear()
+
+
+def _resolve_embedding_runtime(settings: Settings) -> EmbeddingRuntimeResolution:
+    return _resolve_embedding_runtime_cached(
+        settings.embedding_backend,
+        settings.embedding_model_name,
+        settings.embedding_dimensions,
+        settings.embedding_device,
+        settings.embedding_device_policy,
+        settings.embedding_cache_directory,
+    )
+
+
+@lru_cache(maxsize=16)
+def _resolve_embedding_runtime_cached(
+    embedding_backend: RuntimeBackend,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+    embedding_device: str,
+    embedding_device_policy: DevicePolicy,
+    embedding_cache_directory: str | None,
+) -> EmbeddingRuntimeResolution:
+    request = _parse_embedding_device_request(embedding_device)
+    if embedding_backend in {"hashing", "remote_http"}:
+        return EmbeddingRuntimeResolution(
+            configured_backend=embedding_backend,
+            effective_backend=embedding_backend,
+            requested_device=request.display_name,
+            effective_device="cpu",
+            device_policy=embedding_device_policy,
+            runtime_kind="none",
+        )
+
+    if request.is_accelerator and embedding_device_policy == "forbid":
+        return _resolve_onnx_cpu_fallback(
+            embedding_backend=embedding_backend,
+            embedding_model_name=embedding_model_name,
+            embedding_dimensions=embedding_dimensions,
+            embedding_cache_directory=embedding_cache_directory,
+            embedding_device_policy=embedding_device_policy,
+            requested_device=request.display_name,
+            reason=(
+                f"Accelerator request '{request.display_name}' is disabled by "
+                "embedding_device_policy='forbid'. Falling back to onnx/cpu."
+            ),
+        )
+
+    try:
+        if embedding_backend == "onnx":
+            return _preflight_onnx_runtime(
+                embedding_backend=embedding_backend,
+                embedding_model_name=embedding_model_name,
+                embedding_dimensions=embedding_dimensions,
+                request=request,
+                embedding_device_policy=embedding_device_policy,
+                embedding_cache_directory=embedding_cache_directory,
+            )
+        if embedding_backend == "sentence_transformer":
+            return _preflight_sentence_transformer_runtime(
+                embedding_model_name=embedding_model_name,
+                embedding_dimensions=embedding_dimensions,
+                request=request,
+                embedding_device_policy=embedding_device_policy,
+                embedding_cache_directory=embedding_cache_directory,
+            )
+    except RuntimeError as exc:
+        if request.is_accelerator:
+            return _resolve_onnx_cpu_fallback(
+                embedding_backend=embedding_backend,
+                embedding_model_name=embedding_model_name,
+                embedding_dimensions=embedding_dimensions,
+                embedding_cache_directory=embedding_cache_directory,
+                embedding_device_policy=embedding_device_policy,
+                requested_device=request.display_name,
+                reason=(
+                    f"Accelerator request '{request.display_name}' for backend "
+                    f"'{embedding_backend}' failed runtime preflight: {exc}. "
+                    "Falling back to onnx/cpu."
+                ),
+            )
+        raise
+
+    raise ValueError(f"Unsupported embedding backend: {embedding_backend!r}.")
+
+
+def _resolve_onnx_cpu_fallback(
+    *,
+    embedding_backend: RuntimeBackend,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+    embedding_cache_directory: str | None,
+    embedding_device_policy: DevicePolicy,
+    requested_device: str,
+    reason: str,
+) -> EmbeddingRuntimeResolution:
+    try:
+        resolution = _preflight_onnx_runtime(
+            embedding_backend="onnx",
+            embedding_model_name=embedding_model_name,
+            embedding_dimensions=embedding_dimensions,
+            request=_EmbeddingDeviceRequest(raw="cpu", kind="cpu", index=None),
+            embedding_device_policy=embedding_device_policy,
+            embedding_cache_directory=embedding_cache_directory,
+        )
+    except RuntimeError as exc:
+        raise RuntimeError(f"{reason} ONNX CPU fallback also failed: {exc}.") from exc
+
+    return EmbeddingRuntimeResolution(
+        configured_backend=embedding_backend,
+        effective_backend=resolution.effective_backend,
+        requested_device=requested_device,
+        effective_device=resolution.effective_device,
+        device_policy=embedding_device_policy,
+        runtime_kind=resolution.runtime_kind,
+        providers=resolution.providers,
+        warnings=(reason,),
+    )
+
+
+def _preflight_sentence_transformer_runtime(
+    *,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+    request: _EmbeddingDeviceRequest,
+    embedding_device_policy: DevicePolicy,
+    embedding_cache_directory: str | None,
+) -> EmbeddingRuntimeResolution:
+    torch = _import_torch()
+    _verify_torch_device_available(torch, request)
+    model = _get_sentence_transformer_model(
+        embedding_model_name,
+        request.runtime_device,
+        embedding_cache_directory,
+    )
+    values = model.encode(
+        [_RUNTIME_PREFLIGHT_TEXT],
+        convert_to_numpy=True,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+    )
+    _coerce_embedding_values(values[0], embedding_dimensions)
+    return EmbeddingRuntimeResolution(
+        configured_backend="sentence_transformer",
+        effective_backend="sentence_transformer",
+        requested_device=request.display_name,
+        effective_device=request.runtime_device,
+        device_policy=embedding_device_policy,
+        runtime_kind="sentence_transformer",
+    )
+
+
+def _preflight_onnx_runtime(
+    *,
+    embedding_backend: RuntimeBackend,
+    embedding_model_name: str,
+    embedding_dimensions: int,
+    request: _EmbeddingDeviceRequest,
+    embedding_device_policy: DevicePolicy,
+    embedding_cache_directory: str | None,
+) -> EmbeddingRuntimeResolution:
+    providers = _resolve_onnx_providers(request)
+    model = _get_fastembed_model(
+        embedding_model_name,
+        request.runtime_device,
+        embedding_cache_directory,
+        providers,
+    )
+    values = list(model.embed([_RUNTIME_PREFLIGHT_TEXT]))
+    _coerce_embedding_values(values[0], embedding_dimensions)
+    return EmbeddingRuntimeResolution(
+        configured_backend=embedding_backend,
+        effective_backend="onnx",
+        requested_device=request.display_name,
+        effective_device="cpu" if request.kind == "cpu" else request.display_name,
+        device_policy=embedding_device_policy,
+        runtime_kind="onnx",
+        providers=providers,
+    )
+
+
+def _resolve_onnx_providers(request: _EmbeddingDeviceRequest) -> tuple[str, ...]:
+    if request.kind == "cpu":
+        return ("CPUExecutionProvider",)
+    if request.kind in {"cuda", "rocm"} and request.index not in {None, 0}:
+        raise RuntimeError(
+            "onnx accelerator selection currently supports only the default device; "
+            f"got '{request.display_name}'."
+        )
+
+    provider = _ONNX_PROVIDER_BY_ACCELERATOR[request.kind]
+    available_providers = _get_onnx_available_providers()
+    if provider not in available_providers:
+        raise RuntimeError(
+            f"{provider} is not available in this onnxruntime build. "
+            f"Available providers: {', '.join(available_providers) or 'none'}."
+        )
+    return (provider,)
+
+
+def _get_onnx_available_providers() -> tuple[str, ...]:
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        raise RuntimeError("onnxruntime is required for the onnx embedding backend.") from exc
+    return tuple(ort.get_available_providers())
+
+
+def _import_torch():
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError(
+            "torch is required for the sentence_transformer embedding backend."
+        ) from exc
+    return torch
+
+
+def _verify_torch_device_available(torch, request: _EmbeddingDeviceRequest) -> None:
+    if request.kind == "cpu":
+        return
+    if request.kind == "mps":
+        mps_backend = getattr(getattr(torch, "backends", None), "mps", None)
+        if mps_backend is None or not mps_backend.is_available():
+            built = bool(mps_backend and hasattr(mps_backend, "is_built") and mps_backend.is_built())
+            raise RuntimeError(
+                "PyTorch Metal/MPS is not available"
+                + ("; MPS support is not built into this torch install." if not built else ".")
+            )
+        torch.zeros(1, device="mps")
+        return
+
+    if not hasattr(torch, "cuda") or not torch.cuda.is_available():
+        raise RuntimeError("PyTorch CUDA runtime is not available.")
+
+    if request.kind == "cuda" and getattr(torch.version, "cuda", None) is None:
+        raise RuntimeError("PyTorch was not built with CUDA support.")
+    if request.kind == "rocm" and getattr(torch.version, "hip", None) is None:
+        raise RuntimeError("PyTorch was not built with ROCm/HIP support.")
+
+    device_count = torch.cuda.device_count()
+    device_index = request.index or 0
+    if device_count <= device_index:
+        raise RuntimeError(
+            f"Requested device '{request.display_name}' is not visible; "
+            f"torch reports {device_count} accelerator device(s)."
+        )
+    torch.zeros(1, device=request.runtime_device)
+
+
+def _parse_embedding_device_request(device: str) -> _EmbeddingDeviceRequest:
+    normalized = device.strip().casefold()
+    if normalized in {"", "cpu"}:
+        return _EmbeddingDeviceRequest(raw=device or "cpu", kind="cpu", index=None)
+    if normalized in {"mps", "metal"}:
+        return _EmbeddingDeviceRequest(raw=device, kind="mps", index=None)
+    if normalized in {"gpu", "cuda"}:
+        return _EmbeddingDeviceRequest(raw=device, kind="cuda", index=None)
+    if normalized in {"rocm", "hip"}:
+        return _EmbeddingDeviceRequest(raw=device, kind="rocm", index=None)
+    if ":" in normalized:
+        device_type, raw_index = normalized.split(":", maxsplit=1)
+        if device_type not in {"cuda", "rocm", "hip"} or not raw_index.isdigit():
+            raise RuntimeError(
+                "embedding_device must be one of: cpu, cuda, cuda:N, mps, metal, rocm, rocm:N, hip, hip:N."
+            )
+        kind: AcceleratorKind = "cuda" if device_type == "cuda" else "rocm"
+        return _EmbeddingDeviceRequest(raw=device, kind=kind, index=int(raw_index))
+    raise RuntimeError(
+        "embedding_device must be one of: cpu, cuda, cuda:N, mps, metal, rocm, rocm:N, hip, hip:N."
+    )
 
 
 def get_hashing_backend_settings(*, dimensions: int) -> dict[str, object]:

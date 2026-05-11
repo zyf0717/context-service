@@ -40,6 +40,8 @@ Default runtime:
 - API host `0.0.0.0`
 - API port `8100`
 - default semantic backend `onnx`
+- default device `cpu`
+- default device policy `forbid`
 - semantic baseline model `BAAI/bge-small-en-v1.5`
 - persisted vector shape `vector(384)`
 - default retrieval query `stable content hashing`
@@ -155,4 +157,7 @@ Optional heavier local/GPU sentence-transformers path:
 ```bash
 CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer
 CONTEXT_SERVICE_EMBEDDING_DEVICE=cuda
+CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=require
 ```
+
+If a GPU/MPS/ROCm request fails runtime preflight, the service logs a warning and degrades to `onnx` on `cpu`.

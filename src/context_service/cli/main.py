@@ -17,6 +17,7 @@ from context_service.db import session_scope
 from context_service.db import verify_database_runtime
 from context_service.logging import configure_logging
 from context_service.logging import get_logger
+from context_service.pipeline.runtime_embedding import verify_embedding_runtime
 from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.retrieval import retrieve_similar_chunks
 
@@ -55,6 +56,9 @@ def ingest_local_file_command(path: Path) -> None:
     settings = get_settings()
     configure_logging(settings)
     logger = get_logger(__name__)
+    embedding_runtime = verify_embedding_runtime(settings)
+    for warning in embedding_runtime["warnings"]:
+        logger.warning(str(warning), extra=embedding_runtime)
     verify_database_runtime(settings)
 
     with session_scope() as session:
@@ -75,6 +79,10 @@ def query_similar_command(
 ) -> None:
     settings = get_settings()
     configure_logging(settings)
+    logger = get_logger(__name__)
+    embedding_runtime = verify_embedding_runtime(settings)
+    for warning in embedding_runtime["warnings"]:
+        logger.warning(str(warning), extra=embedding_runtime)
     verify_database_runtime(settings)
 
     with session_scope() as session:

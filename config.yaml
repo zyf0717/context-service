@@ -18,4 +18,5 @@ embedding_model_name: BAAI/bge-small-en-v1.5
 embedding_dimensions: 384
 embedding_query_prefix: "Represent this sentence for searching relevant passages: "
 embedding_device: cpu
+embedding_device_policy: forbid
 embedding_remote_url:

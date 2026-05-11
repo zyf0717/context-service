@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = BGE_SMALL_EN_V1_5_DIMENSIONS
     embedding_query_prefix: str = BGE_SMALL_EN_V1_5_QUERY_PREFIX
     embedding_device: str = "cpu"
+    embedding_device_policy: Literal["require", "auto", "forbid"] = "forbid"
     embedding_cache_directory: str | None = None
     embedding_remote_url: str | None = None
     embedding_remote_timeout_seconds: float = 30.0

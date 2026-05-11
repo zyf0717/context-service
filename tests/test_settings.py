@@ -20,6 +20,7 @@ embedding_backend: hashing
 embedding_model_name: hashing-v1
 embedding_dimensions: 256
 embedding_query_prefix: ""
+embedding_device_policy: auto
 chunking_backend: native
 chunk_size_tokens: 128
 chunk_overlap_tokens: 16
@@ -36,6 +37,7 @@ chunk_overlap_tokens: 16
     assert settings.embedding_model_name == "hashing-v1"
     assert settings.embedding_dimensions == 256
     assert settings.embedding_query_prefix == ""
+    assert settings.embedding_device_policy == "auto"
     assert settings.chunking_backend == "native"
     assert settings.chunk_size_tokens == 128
     assert settings.chunk_overlap_tokens == 16
@@ -117,4 +119,5 @@ def test_settings_default_to_onnx_semantic_backend() -> None:
     assert settings.embedding_backend == "onnx"
     assert settings.embedding_model_name == "BAAI/bge-small-en-v1.5"
     assert settings.embedding_dimensions == 384
+    assert settings.embedding_device_policy == "forbid"
     assert settings.embedding_remote_url is None
