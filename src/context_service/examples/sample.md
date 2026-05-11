@@ -187,7 +187,7 @@ Constrained deployments should use a semantic backend that preserves the BGE bas
 #### ONNX Backend (Local Lightweight)
 
 - **Backend**: `onnx`
-- **Package extra**: `pip install '.[onnx]'`
+- **Default local semantic backend**: yes
 - **Model baseline**: `BAAI/bge-small-en-v1.5`
 - **Dimensions**: 384
 
@@ -198,6 +198,7 @@ Constrained deployments should use a semantic backend that preserves the BGE bas
 - **Model baseline**: `BAAI/bge-small-en-v1.5`
 - **Dimensions**: 384
 - **Query prefix**: "Represent this sentence for searching relevant passages:"
+- **Typical use**: optional heavier local or GPU-oriented runtime
 
 ## Database Schema
 

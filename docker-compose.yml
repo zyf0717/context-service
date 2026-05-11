@@ -1,13 +1,9 @@
 services:
   migrate:
-    build: .
+    build:
+      context: .
     env_file:
       - .env
-    environment:
-      CONTEXT_SERVICE_EMBEDDING_BACKEND: hashing
-      CONTEXT_SERVICE_EMBEDDING_DIMENSIONS: 384
-      CONTEXT_SERVICE_EMBEDDING_MODEL_NAME: hashing-v1
-      CONTEXT_SERVICE_EMBEDDING_QUERY_PREFIX: ""
     command: ["context-service", "db", "init"]
     restart: "no"
     depends_on:
@@ -15,14 +11,10 @@ services:
         condition: service_healthy
 
   api:
-    build: .
+    build:
+      context: .
     env_file:
       - .env
-    environment:
-      CONTEXT_SERVICE_EMBEDDING_BACKEND: hashing
-      CONTEXT_SERVICE_EMBEDDING_DIMENSIONS: 384
-      CONTEXT_SERVICE_EMBEDDING_MODEL_NAME: hashing-v1
-      CONTEXT_SERVICE_EMBEDDING_QUERY_PREFIX: ""
     ports:
       - "8100:8100"
     depends_on:

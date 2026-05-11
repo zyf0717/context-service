@@ -19,9 +19,8 @@ This repository is an infrastructure module rather than a single chatbot applica
 
 1. create the project environment from `environment.yml` or install the package into your preferred Python environment
 2. install the package shape you need:
-   - `pip install .` for the core service only
-   - `pip install '.[onnx]'` for local lightweight semantic embeddings
-   - `pip install '.[sentence-transformers]'` for the PyTorch-backed BGE runtime
+   - `pip install .` for the default CPU-first ONNX semantic runtime
+   - `pip install '.[sentence-transformers]'` for the optional heavier local/GPU sentence-transformers path
 3. set `CONTEXT_SERVICE_DATABASE_URL`
 4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
 5. for semantic retrieval in constrained deployments, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
@@ -40,7 +39,7 @@ Default runtime:
 
 - API host `0.0.0.0`
 - API port `8100`
-- default semantic backend `sentence_transformer`
+- default semantic backend `onnx`
 - semantic baseline model `BAAI/bge-small-en-v1.5`
 - persisted vector shape `vector(384)`
 - default retrieval query `stable content hashing`
@@ -54,7 +53,6 @@ For deterministic DB-backed tests, set:
 Container variants can be built from the same Dockerfile:
 
 - `docker build -t context-service:core .`
-- `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=onnx -t context-service:onnx .`
 - `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=sentence-transformers -t context-service:torch .`
 
 ## Docs
@@ -150,4 +148,11 @@ RUN_BGE_LIVE_DB_E2E=1 \
 conda run -n context-service \
 python -m pytest tests/test_live_postgres_bge_e2e.py -q \
   --bge-query "generic company overview"
+```
+
+Optional heavier local/GPU sentence-transformers path:
+
+```bash
+CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer
+CONTEXT_SERVICE_EMBEDDING_DEVICE=cuda
 ```

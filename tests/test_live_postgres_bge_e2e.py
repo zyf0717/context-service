@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import os
 
 import pytest
@@ -24,18 +23,16 @@ from tests.e2e_helpers import truncate_context_tables
 
 @pytest.mark.skipif(
     os.environ.get("RUN_BGE_LIVE_DB_E2E") != "1",
-    reason="Set RUN_BGE_LIVE_DB_E2E=1 to run the live BGE/Postgres verification.",
+    reason="Set RUN_BGE_LIVE_DB_E2E=1 to run the live ONNX/BGE/Postgres verification.",
 )
 def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve(pytestconfig: pytest.Config) -> None:
-    if importlib.util.find_spec("sentence_transformers") is None:
-        pytest.skip("sentence-transformers is not installed in the active environment.")
     query = str(pytestconfig.getoption("--bge-query")).strip() or DEFAULT_RETRIEVAL_QUERY
 
     settings = Settings(
         database_admin_url="postgresql+psycopg://context_service:context_service@localhost:8101/postgres",
         database_check_on_startup=False,
         database_url="postgresql+psycopg://context_service:context_service@localhost:8101/context_service_test_live_bge",
-        embedding_backend="sentence_transformer",
+        embedding_backend="onnx",
         embedding_cache_directory="tmp/models",
         embedding_device="cpu",
         embedding_dimensions=DEFAULT_PERSISTED_EMBEDDING_DIMENSIONS,
@@ -76,6 +73,7 @@ def test_live_postgres_bge_small_en_v1_5_ingest_then_retrieve(pytestconfig: pyte
                     "database_url": "postgresql+psycopg://context_service:***@localhost:8101/context_service_test_live_bge",
                     "embedding_backend": settings.embedding_backend,
                     "embedding_model_name": settings.embedding_model_name,
+                    "embedding_device": settings.embedding_device,
                     "files_ingested": len(ingest_results),
                     "ingest_results": ingest_results,
                     "query": query,

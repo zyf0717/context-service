@@ -59,7 +59,7 @@ flowchart TD
     U --> V[chunk_document_content]
     V --> W{Embedding backend}
     W --> X[hashing-v1 deterministic baseline]
-    W --> Y[sentence-transformer BAAI/bge-small-en-v1.5]
+    W --> Y[onnx BAAI/bge-small-en-v1.5]
     X --> ZA[Validate backend, model, dimension]
     Y --> ZA
     ZA --> Z[Persist source, document, chunk, embedding rows]

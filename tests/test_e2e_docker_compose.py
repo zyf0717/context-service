@@ -35,7 +35,7 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     summary_path = artifact_dir / "summary.json"
 
     compose_text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    compose_text = compose_text.replace("build: .", f"build: {REPO_ROOT}")
+    compose_text = compose_text.replace("context: .", f"context: {REPO_ROOT}")
     compose_text = compose_text.replace("- .env", f"- {env_path}")
     compose_text = compose_text.replace('"' + "8100:8100" + '"', '"' + f"{api_port}:8100" + '"')
     compose_text = compose_text.replace('"' + "8101:5432" + '"', '"' + f"{db_port}:5432" + '"')
@@ -53,10 +53,6 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
             "CONTEXT_SERVICE_DATABASE_CHECK_ON_STARTUP=true",
             "CONTEXT_SERVICE_DATABASE_ADMIN_URL=postgresql+psycopg://context_service:context_service@db:5432/postgres",
             "CONTEXT_SERVICE_DATABASE_AUTO_CREATE_VECTOR_EXTENSION=true",
-            "CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing",
-            "CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384",
-            "CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1",
-            "CONTEXT_SERVICE_EMBEDDING_QUERY_PREFIX=",
             f"CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@db:5432/{database_name}",
             "",
         ]

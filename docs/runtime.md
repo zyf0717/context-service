@@ -59,7 +59,7 @@ Default API binding:
 Minimal native workflow:
 
 1. review `config.yaml`
-2. install the package shape you need: `pip install .`, `pip install '.[onnx]'`, or `pip install '.[sentence-transformers]'`
+2. install the package shape you need: `pip install .` for the default ONNX path, or `pip install '.[sentence-transformers]'` for the heavier PyTorch path
 3. set `CONTEXT_SERVICE_DATABASE_URL`
 4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
 5. optionally override runtime settings via `CONTEXT_SERVICE_*`
@@ -77,8 +77,8 @@ Minimal native workflow:
 Embedding modes:
 
 - preferred constrained production path: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
-- local lightweight semantic path: install `.[onnx]` and set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`
-- local heavy semantic path: install `.[sentence-transformers]` and set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`
+- local lightweight semantic path: use the default `onnx` backend from `config.yaml` or set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`
+- optional heavier local/GPU path: install `.[sentence-transformers]`, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`, and choose an appropriate `CONTEXT_SERVICE_EMBEDDING_DEVICE` such as `cuda`
 - deterministic test scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
 
 `remote_http` request contract:
@@ -92,8 +92,8 @@ Embedding modes:
 Lowest-friction repo-native validation for `BAAI/bge-small-en-v1.5`:
 
 1. start Compose Postgres with `docker compose up -d db`
-2. install `.[sentence-transformers]`
-3. set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`
+2. install the default package shape with ONNX support via `pip install .`
+3. use the default `embedding_backend: onnx` or explicitly set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`
 4. point `CONTEXT_SERVICE_DATABASE_URL` and optionally `CONTEXT_SERVICE_DATABASE_ADMIN_URL` at `localhost:8101`
 5. run `bash scripts/run_live_bge_db_e2e.sh`
 

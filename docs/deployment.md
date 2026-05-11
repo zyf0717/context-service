@@ -18,7 +18,7 @@ Current Compose contract:
 - Postgres host port `8101` -> container port `5432`
 - one-shot `migrate` service runs `context-service db init` before `api`
 - Postgres Docker volume `context_service_postgres_data`
-- Compose defaults to the deterministic `hashing` backend for local smoke/development use
+- Compose defaults to the CPU-first `onnx` backend from `config.yaml`
 
 Minimal bootstrap:
 
@@ -29,8 +29,7 @@ Minimal bootstrap:
 Image variants from the shared Dockerfile:
 
 1. `docker build -t context-service:core .`
-2. `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=onnx -t context-service:onnx .`
-3. `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=sentence-transformers -t context-service:torch .`
+2. `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=sentence-transformers -t context-service:torch .`
 
 ## Hybrid Local Development
 
@@ -41,7 +40,7 @@ Native app plus Compose Postgres:
 3. set `CONTEXT_SERVICE_DATABASE_URL=postgresql+psycopg://context_service:context_service@localhost:8101/context_service`
 4. choose an embedding path:
    - `remote_http` plus `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL` for constrained production-like testing
-   - `onnx` after installing `.[onnx]` for local lightweight semantics
+   - `onnx` as the default local lightweight semantic path
    - `hashing` for deterministic smoke tests only
 5. run `context-service db init`
 6. run `context-service serve --host 0.0.0.0 --port 8100`

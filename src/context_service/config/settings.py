@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     chunking_backend: Literal["native", "llamaindex_sentence"] = "llamaindex_sentence"
     chunk_size_tokens: int = DEFAULT_CHUNK_SIZE_TOKENS
     chunk_overlap_tokens: int = DEFAULT_CHUNK_OVERLAP_TOKENS
-    embedding_backend: Literal["hashing", "remote_http", "onnx", "sentence_transformer"] = "sentence_transformer"
+    embedding_backend: Literal["hashing", "remote_http", "onnx", "sentence_transformer"] = "onnx"
     embedding_model_name: str = BGE_SMALL_EN_V1_5_MODEL
     embedding_dimensions: int = BGE_SMALL_EN_V1_5_DIMENSIONS
     embedding_query_prefix: str = BGE_SMALL_EN_V1_5_QUERY_PREFIX
