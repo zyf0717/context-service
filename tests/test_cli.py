@@ -67,7 +67,7 @@ def test_query_similar_command_uses_default_query(monkeypatch) -> None:
     result = runner.invoke(app, ["query-similar"])
 
     assert result.exit_code == 0
-    assert calls == [(DEFAULT_RETRIEVAL_QUERY, 5, RetrievalMode.SEMANTIC, False)]
+    assert calls == [(DEFAULT_RETRIEVAL_QUERY, 10, RetrievalMode.HYBRID, False)]
     assert json.loads(result.stdout)[0]["citation_label"] == "sample.md#chunk-1"
 
 

@@ -109,8 +109,8 @@ def rebuild_search_index_command(
 @app.command("query-similar")
 def query_similar_command(
     query: str = typer.Option(DEFAULT_RETRIEVAL_QUERY, "--query"),
-    limit: int = typer.Option(default=5, min=1),
-    mode: RetrievalMode = typer.Option(RetrievalMode.SEMANTIC, "--mode"),
+    limit: int = typer.Option(default=10, min=1),
+    mode: RetrievalMode = typer.Option(RetrievalMode.HYBRID, "--mode"),
     debug: bool = typer.Option(False, "--debug"),
 ) -> None:
     settings = get_settings()

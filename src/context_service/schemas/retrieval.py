@@ -9,8 +9,8 @@ from context_service.retrieval.types import RetrievalMode
 
 class RetrievalRequest(BaseModel):
     query: str = Field(min_length=1)
-    limit: int = Field(default=5, ge=1, le=50)
-    mode: RetrievalMode = RetrievalMode.SEMANTIC
+    limit: int = Field(default=10, ge=1, le=50)
+    mode: RetrievalMode = RetrievalMode.HYBRID
     debug: bool = False
 
 

@@ -256,7 +256,7 @@ context-service query-similar
 Query in hybrid mode with debug diagnostics:
 
 ```bash
-context-service query-similar --query "entity one" --mode hybrid --debug --limit 5
+context-service query-similar --query "entity one" --debug
 ```
 
 Serve the retrieval API:
@@ -270,7 +270,7 @@ Query over HTTP:
 ```bash
 curl -X POST http://localhost:8100/api/retrieve \
   -H "Content-Type: application/json" \
-  -d '{"query": "entity one", "limit": 5, "mode": "hybrid", "debug": true}'
+  -d '{"query": "entity one"}'
 ```
 
 ## Live BGE E2E

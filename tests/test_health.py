@@ -61,7 +61,7 @@ def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json()["query"] == "stable retrieval"
     assert response.json()["limit"] == 3
-    assert response.json()["mode"] == RetrievalMode.SEMANTIC
+    assert response.json()["mode"] == RetrievalMode.HYBRID
     assert response.json()["results"][0]["citation_label"] == "sample.md#chunk-1"
 
 
