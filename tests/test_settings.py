@@ -121,3 +121,52 @@ def test_settings_default_to_onnx_semantic_backend() -> None:
     assert settings.embedding_dimensions == 384
     assert settings.embedding_device_policy == "forbid"
     assert settings.embedding_remote_url is None
+
+
+
+def test_settings_load_rag_context_yaml_values(monkeypatch, tmp_path: Path) -> None:
+    config_path = tmp_path / 'config.yaml'
+    write_config(
+        config_path,
+        """
+rag_default_mode: lexical
+rag_default_limit: 4
+rag_context_max_chunks: 3
+rag_context_max_chunks_per_document: 1
+rag_context_max_chars_per_chunk: 256
+rag_context_max_total_chars: 1024
+rag_context_dedupe_by_document: false
+rag_context_require_entity_match: true
+rag_context_required_retrieval_legs:
+  - vector
+  - lexical
+rag_context_min_fusion_score: 0.12
+rag_context_max_distance: 0.33
+rag_context_allowed_mime_types:
+  - text/markdown
+rag_context_excluded_source_uri_prefixes:
+  - s3://private/
+rag_context_include_matched_entities: false
+rag_context_include_source_uri: false
+""".strip()
+        + "\n",
+    )
+    monkeypatch.setenv('CONTEXT_SERVICE_CONFIG_PATH', str(config_path))
+
+    settings = Settings(_env_file=None)
+
+    assert settings.rag_default_mode == 'lexical'
+    assert settings.rag_default_limit == 4
+    assert settings.rag_context_max_chunks == 3
+    assert settings.rag_context_max_chunks_per_document == 1
+    assert settings.rag_context_max_chars_per_chunk == 256
+    assert settings.rag_context_max_total_chars == 1024
+    assert settings.rag_context_dedupe_by_document is False
+    assert settings.rag_context_require_entity_match is True
+    assert settings.rag_context_required_retrieval_legs == ['vector', 'lexical']
+    assert settings.rag_context_min_fusion_score == 0.12
+    assert settings.rag_context_max_distance == 0.33
+    assert settings.rag_context_allowed_mime_types == ['text/markdown']
+    assert settings.rag_context_excluded_source_uri_prefixes == ['s3://private/']
+    assert settings.rag_context_include_matched_entities is False
+    assert settings.rag_context_include_source_uri is False

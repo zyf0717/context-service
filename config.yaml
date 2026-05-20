@@ -20,3 +20,18 @@ embedding_query_prefix: "Represent this sentence for searching relevant passages
 embedding_device: cpu
 embedding_device_policy: forbid
 embedding_remote_url:
+rag_default_mode: hybrid
+rag_default_limit: 8
+rag_context_max_chunks: 6
+rag_context_max_chunks_per_document: 2
+rag_context_max_chars_per_chunk: 700
+rag_context_max_total_chars: 3500
+rag_context_dedupe_by_document: true
+rag_context_require_entity_match: false
+rag_context_required_retrieval_legs: []
+rag_context_min_fusion_score:
+rag_context_max_distance:
+rag_context_allowed_mime_types: []
+rag_context_excluded_source_uri_prefixes: []
+rag_context_include_matched_entities: true
+rag_context_include_source_uri: true
