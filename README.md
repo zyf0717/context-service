@@ -18,6 +18,7 @@ Implemented today:
 - manifest-driven document-to-entity links
 - derived lexical/entity search index rebuilds
 - semantic, lexical, and hybrid retrieval over CLI and HTTP
+- shared staged retrieval pipeline across semantic, lexical, and hybrid modes
 - live-tested native Python and Compose verification paths
 
 Planned expansion:

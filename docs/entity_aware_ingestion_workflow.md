@@ -323,22 +323,27 @@ HTTP:
 
 Query flow:
 
-```text
-normalize query
-→ resolve exact alias matches
-→ run vector retrieval when requested
-→ run lexical retrieval when requested
-→ fetch entity-linked candidates for exact alias matches
-→ fuse signals for hybrid mode
-→ return ranked chunks with diagnostics
+```mermaid
+flowchart TD
+    A[Normalize and validate request] --> B[Resolve exact alias matches when mode requires]
+    B --> C[Build document-level entity enrichment context]
+    C --> D{Mode-aware candidate retrieval}
+    D --> E[Vector candidates]
+    D --> F[Lexical candidates]
+    D --> G[Entity-linked candidates for hybrid]
+    E --> H[Shared ranking or passthrough stage]
+    F --> H
+    G --> H
+    H --> I[Shape RetrievedChunk results with diagnostics]
 ```
 
-Current fusion behavior:
+Current pipeline behavior:
 
-- semantic mode preserves vector retrieval behavior
-- lexical mode uses the derived search index
-- hybrid mode combines vector, lexical, and entity-linked candidates
-- entity boosts are bounded to reduce double-counting
+- semantic mode runs through the shared pipeline but only executes the vector candidate path
+- lexical mode runs through the shared pipeline, uses the derived search index, and carries document-level entity matches into the final result
+- hybrid mode combines vector, lexical, and entity-linked candidates in the shared fusion stage
+- entity boosts remain bounded to reduce double-counting
+- final result shaping propagates matched canonical keys for linked documents, including vector-only hybrid hits
 
 ---
 

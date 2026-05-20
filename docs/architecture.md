@@ -77,19 +77,21 @@ flowchart TD
     AH --> M
 
     AI[POST /api/retrieve or query-similar] --> F
-    F --> AJ[Normalize query]
-    AJ --> AK[Resolve exact alias matches]
-    AK --> AL{Mode}
-    AL --> AM[Semantic vector retrieval]
-    AL --> AN[Lexical search_vector retrieval]
-    AL --> AO[Hybrid rank fusion]
-    M --> AM
+    F --> AJ[Normalize and validate retrieval request]
+    AJ --> AK[Resolve exact alias matches when mode requires]
+    AK --> AL[Build document-level entity enrichment context]
+    AL --> AM{Mode-aware candidate retrieval}
+    AM --> AN[Vector candidates]
+    AM --> AO[Lexical candidates]
+    AM --> AP[Entity-linked candidates for hybrid]
     M --> AN
     M --> AO
-    AO --> AP[RetrievedChunk results with diagnostics]
-    AM --> AP
-    AN --> AP
-    AP --> AQ[JSON response]
+    M --> AP
+    AN --> AQ[Shared ranking or passthrough stage]
+    AO --> AQ
+    AP --> AQ
+    AQ --> AT[Shape RetrievedChunk results with diagnostics]
+    AT --> AU[JSON response]
 
     AR[pytest unit, live, and e2e suites] --> G
     AR --> S
@@ -97,6 +99,26 @@ flowchart TD
     AR --> AF
     AR --> AI
 ```
+
+## Retrieval Pipeline
+
+The retrieval package now uses one staged pipeline for all three modes.
+
+```text
+request normalization and validation
+→ query entity resolution when mode != semantic
+→ document-level entity enrichment context
+→ mode-aware candidate retrieval
+→ shared ranking or passthrough stage
+→ RetrievedChunk response shaping
+```
+
+Notes:
+
+- semantic mode uses the shared pipeline but only executes the vector candidate path
+- lexical mode uses the shared pipeline with lexical candidates plus document-level entity enrichment
+- hybrid mode combines vector, lexical, and entity-linked candidates through the shared fusion stage
+- document-level matched entity keys are propagated during final result shaping
 
 ## Components
 
@@ -108,7 +130,7 @@ context-service/
       cli/              # Ingestion and maintenance commands
       connectors/       # Local-file and manifest ingestion adapters
       pipeline/         # Parsing, chunking, embedding, and search-text builders
-      retrieval/        # Vector, lexical, entity resolution, and hybrid fusion logic
+      retrieval/        # Shared staged retrieval pipeline, candidate producers, entity enrichment, and fusion logic
       db/               # SQLAlchemy models and database access
       schemas/          # Pydantic request and response models
       config/           # Runtime settings
