@@ -4,7 +4,7 @@
 
 This document defines a streamlined ingestion workflow for turning uploaded documents into retrieval-ready, entity-aware context.
 
-The goal is to support entity-aware queries such as `PROJECT_NAME` even when the uploaded document does not literally contain that project name.
+The goal is to support entity-aware retrieval — for example, queries such as `PROJECT_NAME` — even when the uploaded document does not literally contain that entity name, by linking documents to confirmed entities, aliases, and metadata during ingestion.
 
 The workflow combines:
 
