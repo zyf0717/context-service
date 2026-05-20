@@ -6,16 +6,68 @@ Each instance is intended to serve one project or knowledge domain. Documents an
 
 This repository is an infrastructure module rather than a single chatbot application. It owns the service/runtime contract and the persisted retrieval model.
 
-## What This Repo Is
+## Current State
 
-- FastAPI retrieval service
-- Typer operational CLI
+Implemented today:
+
+- local file and directory ingestion through the CLI
+- normalized document persistence in Postgres
+- chunk generation and embedding generation during ingest
+- `pgvector` persistence for chunk embeddings
+- vector similarity retrieval over CLI and HTTP
+- live-tested native Python and Compose verification paths
+
+Planned expansion:
+
+- user upload surface beyond the local CLI
+- raw file or object-store persistence boundary
+- background embedding and annotation workers
+- entity proposal, review, aliasing, and provenance flows
+- lexical and entity-aware indexing
+- hybrid retrieval beyond vector similarity alone
+
+## Document Entity Workflow
+
+Status legend:
+
+- `Implemented`: code path exists in the repo today
+- `Partial`: adjacent capability exists, but not in the target shape
+- `Planned`: not implemented in the repo today
+
+```text
+upload document
+→ store raw + normalized document
+→ chunk document
+→ run embedding job and annotation proposal job in parallel
+→ user reviews proposed entities
+→ platform commits confirmed entities and document links
+→ rebuild lexical/entity search index
+→ mark document retrieval_ready
+→ hybrid retrieval uses vector + lexical + entity-aware retrieval
+```
+
+## What This Repo Is Today
+
+- FastAPI retrieval API for vector search
+- Typer operational CLI for DB lifecycle, local ingest, and query verification
 - Postgres + `pgvector` persistence contract
 - Alembic-managed schema lifecycle
+- source/document/chunk/embedding persistence model
 - citation/provenance-preserving retrieval surface
 - native Python and local Compose developer runtime
 
+Not in the repo today:
+
+- HTTP upload endpoint
+- raw blob or object-store file persistence
+- dedicated worker command for asynchronous ingestion
+- entity, alias, and review-task persistence model
+- lexical or entity retrieval stack
+- review UI
+
 ## Quickstart
+
+This quickstart exercises the implemented path: local ingest -> chunk -> embed -> vector retrieve.
 
 1. create the project environment from `environment.yml` or install the package into your preferred Python environment
 2. install the package shape you need:
@@ -25,17 +77,17 @@ This repository is an infrastructure module rather than a single chatbot applica
 4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
 5. for semantic retrieval in constrained deployments, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
 6. run `context-service db init`
-7. run `context-service serve`
-8. call `POST /api/retrieve` or use `context-service ingest-local-file <path>`
+7. run `context-service ingest-local-file <path>`
+8. query through either `context-service query-similar` or `POST /api/retrieve`
 
-Local ingestion supports:
+Current ingestion supports:
 
 - plain text: `.txt`, `.md`, `.markdown`
 - document readers via LlamaIndex: `.pdf`, `.pptx`, `.docx`
 
 `context-service ingest-local-file` accepts either a single file or a directory. Directory ingestion is recursive and ingests supported files in nested subfolders.
 
-Default runtime:
+Default runtime settings today:
 
 - API host `0.0.0.0`
 - API port `8100`
@@ -57,29 +109,48 @@ Container variants can be built from the same Dockerfile:
 - `docker build -t context-service:core .`
 - `docker build --build-arg CONTEXT_SERVICE_INSTALL_EXTRAS=sentence-transformers -t context-service:torch .`
 
+## Planned Expansion
+
+Near-term plans already reflected in `docs/roadmap.md` and `docs/document-entity-workflow.md`:
+
+- split synchronous ingest into clearer service and worker boundaries
+- define the raw-file storage contract explicitly, including object-store deployment modes
+- add entity proposal and review persistence flows
+- rebuild lexical and entity-aware indexes after review commits
+- promote retrieval from vector-only ranking to hybrid retrieval
+
 ## Docs
 
 - [Runtime](docs/runtime.md)
 - [Database](docs/database.md)
 - [Deployment](docs/deployment.md)
 - [Architecture](docs/architecture.md)
+- [Document Entity Workflow](docs/document-entity-workflow.md)
 - [Roadmap](docs/roadmap.md)
 
 ## Repo Boundary
 
-Custom / owned in this repo:
+Custom / owned in the repo today:
 
-- FastAPI service
+- FastAPI service and API schemas
 - Typer CLI
 - settings/config precedence
-- DB schema
-- Alembic migrations
-- `pgvector` lifecycle
+- DB schema and Alembic migrations
+- `pgvector` lifecycle and vector contract checks
 - `SourceFile` / `Document` / `Chunk` / `Embedding` entities
-- citation/provenance model
-- retrieval response schema
+- normalization, chunking, embedding, and persistence pipeline
+- vector retrieval response schema and citation/provenance model
 - Docker/runtime contract
 - tests
+
+Planned expansion still owned by this repo if implemented here:
+
+- raw file storage boundary
+- background embedding and annotation jobs
+- entity, alias, document-entity, and optional chunk-entity persistence
+- review provenance and task lifecycle
+- lexical and entity index lifecycle
+- hybrid retrieval fusion logic
 
 Borrowed from LlamaIndex where it is the better fit:
 
@@ -92,14 +163,27 @@ Borrowed from LlamaIndex where it is the better fit:
 
 ## Runtime Shape
 
-The service can be run in two practical modes:
+Implemented runtime shape today:
 
 - native Python against a reachable Postgres instance
 - local Docker Compose for repeatable development and integration testing
 
-Runtime surfaces such as `context-service serve` and `uvicorn context_service.api.main:app` are verification-only. They do not create databases, install extensions, or run migrations. That work stays behind explicit DB lifecycle commands.
+Current constraints:
+
+- ingestion is synchronous in the CLI process
+- retrieval is vector-only
+- service startup does not create databases, install extensions, or run migrations
+- there is no user upload surface or review UI in this repo
+
+Runtime surfaces such as `context-service serve` and `uvicorn context_service.api.main:app` are verification-only. Database lifecycle work stays behind explicit DB commands.
 
 ## Common Commands
+
+Initialize the database resources:
+
+```bash
+context-service db init
+```
 
 Ingest one file:
 
@@ -123,6 +207,12 @@ Override the query explicitly:
 
 ```bash
 context-service query-similar --query "generic company overview" --limit 5
+```
+
+Serve the retrieval API:
+
+```bash
+context-service serve
 ```
 
 Query over HTTP:
