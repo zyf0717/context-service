@@ -1,47 +1,42 @@
-# Human-in-the-Loop Entity-Aware Ingestion Workflow
+# Entity-Aware Ingestion Workflow
 
 ## Purpose
 
-This document defines a streamlined ingestion workflow for turning uploaded documents into retrieval-ready, entity-aware context.
+This document describes the backend workflow implemented in the repo today for manifest-driven entity-aware retrieval.
 
-The goal is to support entity-aware retrieval — for example, queries such as `PROJECT_NAME` — even when the uploaded document does not literally contain that entity name, by linking documents to confirmed entities, aliases, and metadata during ingestion.
+The goal is to support queries that resolve through canonical entities and aliases even when the source document does not literally contain the queried name, while keeping project-specific context out of the repo.
 
-The workflow combines:
+Current implementation boundaries:
 
-- document normalization
-- chunking
-- vector embedding
-- LLM-assisted entity proposal
-- human review
-- entity/alias dictionary updates
-- lexical/entity search indexing
-- hybrid retrieval
+- entity manifests are provided at runtime by operators
+- document-to-entity links are provided through the same manifest flow
+- lexical/entity recall is derived from confirmed manifest data only
+- entity annotation, LLM proposal, and review workflows are explicitly out of scope
 
 ---
 
-## High-Level Workflow
+## Implemented Workflow
 
 ```text
-upload document
-→ store raw + normalized document
+ingest document
+→ store normalized document
 → chunk document
-→ run embedding job and annotation proposal job in parallel
-→ user reviews proposed entities
-→ platform commits confirmed entities and document links
+→ generate embeddings
+→ ingest external entity manifest
+→ link documents to canonical entities
 → rebuild lexical/entity search index
-→ mark document retrieval_ready
-→ hybrid retrieval uses vector + lexical + entity-aware retrieval
+→ query with semantic, lexical, or hybrid retrieval
 ```
 
 ---
 
-## Core Design Principle
+## Core Design Principles
 
-The LLM proposes candidate annotations.
-The user confirms them.
-The platform commits only confirmed metadata.
+The repo stores generic retrieval mechanics, not project context.
 
-The LLM must not directly mutate the authoritative entity dictionary.
+The authoritative entity dictionary comes from runtime/operator manifests, not from checked-in seed data.
+
+The backend never mutates canonical chunk content to inject entity aliases. Entity-aware recall is built through derived search text and document-entity links.
 
 ---
 
@@ -49,7 +44,7 @@ The LLM must not directly mutate the authoritative entity dictionary.
 
 ### Source File
 
-Represents the uploaded original file.
+Represents the ingested source path or file identity.
 
 ```text
 source_file
@@ -57,9 +52,8 @@ source_file
 - source_type
 - source_uri
 - display_name
-- raw_storage_uri
-- uploaded_at
-- created_by
+- created_at
+- updated_at
 ```
 
 ### Document
@@ -75,20 +69,7 @@ document
 - title
 - normalized_content
 - source_metadata
-- vector_index_status
-- annotation_status
-- search_index_status
-- retrieval_status
 - created_at
-```
-
-Suggested status values:
-
-```text
-vector_index_status: pending | running | complete | failed
-annotation_status: pending | proposed | reviewed | committed | skipped | failed
-search_index_status: pending | running | complete | failed
-retrieval_status: provisional | retrieval_ready | blocked | failed
 ```
 
 ### Chunk
@@ -123,7 +104,7 @@ embedding
 
 ### Entity
 
-Represents a canonical named thing that can be queried, filtered, or used for disambiguation.
+Represents a canonical named thing used for retrieval-time resolution.
 
 ```text
 entity
@@ -132,29 +113,14 @@ entity
 - canonical_key
 - display_name
 - description
-- metadata
-- importance
+- entity_metadata
 - created_at
 - updated_at
 ```
 
-Examples:
-
-```text
-project
-repo
-dataset
-person
-organization
-system
-study
-shorthand
-internal_concept
-```
-
 ### Entity Alias
 
-Represents names or query forms that should resolve to an entity.
+Represents a query form that resolves to an entity.
 
 ```text
 entity_alias
@@ -165,22 +131,18 @@ entity_alias
 - match_mode
 - priority
 - source
+- created_at
 ```
 
-Suggested `match_mode` values:
+Current MVP rule:
 
 ```text
-exact
-phrase
-token
-regex
+match_mode = exact only
 ```
-
-Default should be `exact`.
 
 ### Document Entity Link
 
-Represents a confirmed relationship between a document and an entity.
+Represents a confirmed relation between an ingested document and a canonical entity.
 
 ```text
 document_entity
@@ -192,61 +154,40 @@ document_entity
 - created_at
 ```
 
-Suggested `relation_type` values:
+Current supported relation types:
 
 ```text
 primary
-mentions
-source_project
 related
-owner
 about
 ```
 
-### Annotation Review Task
+### Chunk Search Index
 
-Represents an LLM-generated review payload awaiting user action.
+Represents derived lexical retrieval state.
 
 ```text
-annotation_review_task
-- id
+chunk_search_index
+- chunk_id
 - document_id
-- status
-- candidate_payload
-- user_response_payload
-- created_at
-- reviewed_at
-- committed_at
-```
-
-Suggested status values:
-
-```text
-pending
-ready_for_review
-reviewed
-committed
-skipped
-failed
+- search_text
+- search_vector
+- updated_at
 ```
 
 ---
 
-## Step-by-Step Workflow
+## Step-by-Step Backend Flow
 
-## 1. User Uploads Document
+## 1. Ingest Document
 
-The user uploads a document through UI, CLI, or API.
+The operator ingests one file or a directory through the CLI.
 
-Supported first-version sources:
-
-```text
-local file
-uploaded file
-directory ingestion
+```bash
+context-service ingest-local-file <path>
 ```
 
-Supported first-version file types:
+Current supported file types:
 
 ```text
 .md
@@ -257,895 +198,204 @@ Supported first-version file types:
 .pptx
 ```
 
-### Platform responsibilities
+Platform responsibilities:
 
-- Accept file.
-- Store raw file.
-- Capture filename, path, title, MIME type, and upload metadata.
-- Create `source_file` row.
-- Start ingestion transaction or background job.
+- normalize extracted text
+- compute stable content hash
+- create `source_file`, `document`, `chunk`, and `embedding` rows
 
-### Output
+Output:
 
 ```text
-source_file created
-document ingestion pending
+document persisted
+chunk rows persisted
+embedding rows persisted
 ```
 
 ---
 
-## 2. Platform Stores Raw File and Normalized Document
+## 2. Ingest External Entity Manifest
 
-The platform extracts text, normalizes it, computes content hash, and stores the normalized document.
+The operator loads canonical entities, aliases, and optional document links from an external YAML manifest.
 
-### Normalization should include
-
-```text
-remove BOM
-normalize line endings
-normalize unicode
-extract readable text from binary documents
-preserve title/source metadata
-compute stable content hash
+```bash
+context-service ingest-entity-manifest /path/to/entity-manifest.yaml
 ```
 
-### Stored fields
+Manifest shape:
 
-```text
-raw file location
-normalized_content
-content_hash
-mime_type
-title
-source_metadata
+```yaml
+entities:
+  - key: entity_one
+    type: project
+    display_name: Entity One
+    description: Generic placeholder entity.
+    aliases:
+      - ENTITY_ONE
+      - entity one
+
+document_links:
+  - source_uri: file:///absolute/path/to/doc.md
+    entities:
+      - key: entity_one
+        relation_type: primary
+        weight: 1.0
 ```
 
-### Output
+Platform responsibilities:
+
+- validate YAML schema
+- normalize entity keys into canonical lowercase underscore form
+- normalize aliases into exact-match lookup text
+- upsert entities by `canonical_key`
+- upsert aliases by normalized alias
+- reject cross-entity alias collisions
+- resolve documents by `source_uri`
+- upsert document/entity links idempotently
+
+Output:
 
 ```text
-document created
-document.retrieval_status = provisional
-document.vector_index_status = pending
-document.annotation_status = pending
-document.search_index_status = pending
-```
-
----
-
-## 3. Platform Chunks Document
-
-The platform chunks the normalized document into retrieval units.
-
-### Chunking requirements
-
-- Preserve chunk order.
-- Preserve character offsets where possible.
-- Generate citation labels.
-- Keep chunks faithful to source content.
-- Do not inject entity aliases into canonical chunk content.
-
-### Output
-
-```text
-chunks created
-citations available
+entity dictionary persisted
+document links persisted
 ```
 
 ---
 
-## 4. Platform Starts Two Parallel Jobs
+## 3. Rebuild Derived Search Index
 
-After chunk creation, two jobs can run in parallel:
+The operator rebuilds lexical/entity search state after manifest ingest.
 
-```text
-A. embedding job
-B. annotation proposal job
+```bash
+context-service rebuild-search-index
+context-service rebuild-search-index --document-id <document_id>
 ```
 
-These jobs do not need to block each other.
-
----
-
-## 4A. Embedding Job
-
-The embedding job handles dense vector retrieval state.
-
-### Tasks
+Derived search text includes:
 
 ```text
-load chunks
-embed chunk content
-validate embedding model/dimensions
-store vector rows
-mark vector_index_status = complete
-```
-
-### Failure handling
-
-If embedding fails:
-
-```text
-vector_index_status = failed
-retrieval_status remains provisional or failed
-store error metadata
-```
-
-### Output
-
-```text
-vector rows persisted
-semantic retrieval possible
-```
-
-Important: semantic retrieval may be technically possible at this stage, but the document should not be considered fully retrieval-ready until entity/lexical indexing is complete or explicitly skipped.
-
----
-
-## 4B. Annotation Proposal Job
-
-The annotation proposal job asks an LLM to identify entities that may need user clarification.
-
-### Input to LLM
-
-```text
-document title
-filename
-path/source URI
-document-level metadata
-current entity dictionary
-current aliases
-normalized content or chunks
-chunk IDs / chunk indexes
-instructions
-```
-
-### Long-document handling
-
-For long documents, use a map-reduce flow:
-
-```text
-chunk-level candidate extraction
-→ document-level merge/dedupe
-→ compare against current dictionary
-→ produce concise review task
-```
-
-The user should not review raw chunk-level output unless needed.
-
-### LLM should identify
-
-```text
-project names
-repo names
-dataset names
-system names
-study names
-people
-organizations
-acronyms
-internal shorthand
-ambiguous labels
-terms likely to become user query anchors
-terms similar to existing aliases
-```
-
-### LLM should not decide final truth
-
-It should return candidates with evidence, confidence, and suggested action.
-
-### Candidate output schema
-
-```json
-{
-  "document_id": "uuid",
-  "candidates": [
-    {
-      "candidate_id": "local-id",
-      "surface_form": "PROJECT_NAME",
-      "normalized_surface_form": "project_name",
-      "candidate_type": "project",
-      "reason": "Looks like a project or system name and may be used as a retrieval anchor.",
-      "evidence": [
-        {
-          "chunk_index": 0,
-          "text": "short evidence span"
-        }
-      ],
-      "suggested_action": "create_entity",
-      "possible_existing_entities": [],
-      "confidence": 0.82,
-      "requires_user_action": true,
-      "importance": "medium"
-    }
-  ]
-}
-```
-
-### Output
-
-```text
-annotation_review_task created
-annotation_status = proposed
-```
-
----
-
-## 5. User Opens Review UI
-
-The review UI presents merged, deduplicated candidates.
-
-### UI should prioritize
-
-```text
-high-confidence entities
-ambiguous matches
-near-collisions with existing aliases
-terms appearing in title/path/headings
-repeated acronyms
-candidate primary project/entity
-```
-
-### UI should hide or collapse
-
-```text
-low-importance generic terms
-ordinary nouns
-obvious non-entities
-duplicate mentions
-chunk-level repetition
-```
-
-### Suggested review card
-
-```text
-Candidate: PROJECT_NAME
-Type: project
-Evidence: appears in filename and 3 chunks
-Possible matches:
-  - SIMILAR_PROJECT_NAME
-Recommended action: create new entity
-
-Actions:
-[Create entity]
-[Map to existing]
-[Add alias to existing]
-[Ignore]
-[Split]
-[Merge]
-[Mark important]
-```
-
----
-
-## 6. User Actions
-
-The user can perform the following actions.
-
-### Create Entity
-
-Creates a new canonical entity.
-
-```text
-surface_form: PROJECT_NAME
-canonical_key: project_name
-entity_type: project
-display_name: PROJECT_NAME
-aliases: [PROJECT_NAME]
-```
-
-### Map to Existing Entity
-
-Links the candidate to an existing entity.
-
-```text
-candidate surface form → existing entity_id
-```
-
-### Add Alias
-
-Adds the candidate string as an alias to an existing entity.
-
-```text
-alias_text = PROJECT_NAME
-normalized_alias = project_name
-match_mode = exact
-```
-
-### Ignore
-
-Marks candidate as not useful for retrieval.
-
-```text
-candidate status = ignored
-```
-
-Ignored candidates should remain in review provenance so they are not repeatedly surfaced.
-
-### Mark Important
-
-Increases weight for retrieval and review priority.
-
-```text
-entity.importance = high
-document_entity.weight = higher
-```
-
-### Split Candidate
-
-Used when the LLM incorrectly merged multiple entities.
-
-Example:
-
-```text
-"TRACO / TRACO Weather"
-→ split into project_traco and traco_weather
-```
-
-### Merge Candidates
-
-Used when multiple surface forms refer to the same entity.
-
-Example:
-
-```text
-"TRACO"
-"Project TRACO"
-"TRACO system"
-→ same entity
-```
-
----
-
-## 7. Platform Commits User-Confirmed Metadata
-
-After review submission, the platform commits only confirmed actions.
-
-### Commit tasks
-
-```text
-upsert entities
-upsert aliases
-upsert document_entities
-optionally upsert chunk_entities
-store review provenance
-mark annotation_status = committed
-```
-
-### Commit must be idempotent
-
-Repeated commit should not duplicate entities, aliases, or document links.
-
-### Provenance should store
-
-```text
-LLM proposal payload
-user response payload
-final committed entity IDs
-ignored candidates
-timestamp
-reviewer identity if available
-model name/version used for proposal
-```
-
-### Output
-
-```text
-entity dictionary updated
-document linked to entities
-annotation_status = committed
-```
-
----
-
-## 8. Platform Rebuilds Lexical/Entity Search Index
-
-After entity links are committed, the platform builds derived search text.
-
-### Search document should include
-
-```text
-chunk content
-document title
-source filename
-source path / URI
+chunk.content
+document.title
+source_file.display_name
+source_file.source_uri
 linked entity display names
 linked entity aliases
-important metadata fields
 ```
 
-### Important rule
-
-Do not alter canonical chunk content.
-Entity names and aliases belong in derived search/index text.
-
-### Example
-
-Original chunk content:
+Important rule:
 
 ```text
-This system handles participant onboarding and operational dashboards.
+chunk.content and document.normalized_content are never mutated
 ```
 
-Derived search text:
+Output:
 
 ```text
-This system handles participant onboarding and operational dashboards.
-Title: Overview
-Source: overview.md
-Entities: PROJECT_NAME, project_name, project-name
-```
-
-### Output
-
-```text
-chunk_search_index updated
-search_index_status = complete
+chunk_search_index refreshed
 ```
 
 ---
 
-## 9. Document Is Marked Retrieval Ready
+## 4. Query Retrieval Surface
 
-The document becomes retrieval-ready only when required indexing states are complete.
+The service supports three retrieval modes.
 
-### Suggested readiness rule
+CLI:
 
-```text
-retrieval_ready if:
-  vector_index_status = complete
-  and search_index_status = complete
-  and annotation_status in (committed, skipped)
+```bash
+context-service query-similar --query "entity one" --mode semantic
+context-service query-similar --query "entity one" --mode lexical
+context-service query-similar --query "entity one" --mode hybrid --debug
 ```
 
-If annotation is optional for some documents, allow:
-
-```text
-annotation_status = skipped
-```
-
-### Output
-
-```text
-document.retrieval_status = retrieval_ready
-```
-
----
-
-## 10. Hybrid Retrieval Uses All Retrieval Signals
-
-At query time, hybrid retrieval uses:
-
-```text
-vector similarity
-lexical search
-entity alias matching
-document/entity links
-```
-
-### Query flow
-
-```text
-query
-→ normalize query
-→ resolve entity aliases
-→ run vector retrieval
-→ run lexical retrieval
-→ retrieve entity-linked candidates
-→ fuse rankings
-→ return chunks with diagnostics
-```
-
-### Retrieval output should include
-
-```text
-chunk content
-citation
-source URI
-document title
-matched entities
-retrieval legs used
-vector distance
-lexical score
-fusion score
-debug explanation if requested
-```
-
-### Example diagnostic
+HTTP:
 
 ```json
 {
-  "chunk_id": "uuid",
-  "title": "overview.md",
-  "matched_entities": ["project_name"],
-  "retrieval_legs": ["entity", "lexical", "vector"],
-  "vector_rank": 4,
-  "lexical_rank": 1,
-  "entity_boost": 2.0,
-  "fusion_score": 0.84
-}
-```
-
----
-
-## First-Version API Shape
-
-### Upload
-
-```http
-POST /api/documents/upload
-```
-
-Returns:
-
-```json
-{
-  "source_file_id": "uuid",
-  "document_id": "uuid",
-  "status": "provisional"
-}
-```
-
-### Get Annotation Review Task
-
-```http
-GET /api/annotation/tasks/{document_id}
-```
-
-Returns:
-
-```json
-{
-  "review_task_id": "uuid",
-  "document_id": "uuid",
-  "status": "ready_for_review",
-  "candidates": []
-}
-```
-
-### Commit Review
-
-```http
-POST /api/annotation/tasks/{review_task_id}/commit
-```
-
-Payload:
-
-```json
-{
-  "actions": [
-    {
-      "candidate_id": "c1",
-      "action": "create_entity",
-      "entity_type": "project",
-      "canonical_key": "project_name",
-      "display_name": "PROJECT_NAME",
-      "aliases": ["PROJECT_NAME"]
-    }
-  ]
-}
-```
-
-### Retrieve
-
-```http
-POST /api/retrieve
-```
-
-Payload:
-
-```json
-{
-  "query": "PROJECT_NAME",
+  "query": "entity one",
   "limit": 5,
   "mode": "hybrid",
   "debug": true
 }
 ```
 
+Query flow:
+
+```text
+normalize query
+→ resolve exact alias matches
+→ run vector retrieval when requested
+→ run lexical retrieval when requested
+→ fetch entity-linked candidates for exact alias matches
+→ fuse signals for hybrid mode
+→ return ranked chunks with diagnostics
+```
+
+Current fusion behavior:
+
+- semantic mode preserves vector retrieval behavior
+- lexical mode uses the derived search index
+- hybrid mode combines vector, lexical, and entity-linked candidates
+- entity boosts are bounded to reduce double-counting
+
 ---
 
-## First-Version CLI Shape
+## Matching Rules
 
-A CLI-first version is recommended before a full web UI.
+The current MVP keeps matching intentionally strict.
+
+```text
+entity key normalization: lowercase underscore canonical form
+alias resolution: exact normalized text only
+no prefix matching
+no regex matching
+no fuzzy matching
+```
+
+This prevents similarly named entities from bleeding into one another through partial matches.
+
+---
+
+## Out Of Scope
+
+Not implemented in the repo today:
+
+- LLM annotation proposal
+- annotation review tasks
+- annotation commit workflows
+- review UI
+- upload API/UI
+- background workers for manifest ingest or index rebuild
+- checked-in project manifests or project-specific entity data
+
+---
+
+## Repo Hygiene Rule
+
+Project context must stay out of the repo.
+
+That means:
+
+- no checked-in real entity manifests
+- no checked-in project aliases
+- no checked-in document/entity mappings
+- tests and examples use only neutral synthetic placeholders
+
+---
+
+## Minimal Success Path
 
 ```bash
-context-service ingest-local-file ./doc.md --propose-entities
-context-service annotation-export-review <document_id> > review.yaml
-context-service annotation-commit review.yaml
-context-service rebuild-search-index --document-id <document_id>
-context-service query-similar --query "PROJECT_NAME" --mode hybrid --debug
+context-service db init
+context-service ingest-local-file ./docs-or-data
+context-service ingest-entity-manifest /external/path/entity-manifest.yaml
+context-service rebuild-search-index
+context-service query-similar --query "entity one" --mode hybrid --debug
 ```
 
-This gives a deterministic operator loop without requiring a UI immediately.
-
----
-
-## Suggested File Tree Additions
-
-```text
-src/context_service/
-  annotation/
-    __init__.py
-    entity_proposal.py
-    candidate_merge.py
-    review_tasks.py
-    commit.py
-
-  schemas/
-    annotation.py
-    entities.py
-
-  db/
-    models.py
-    search_index.py
-
-  retrieval/
-    entity_resolver.py
-    lexical_search.py
-    hybrid_search.py
-    rank_fusion.py
-    types.py
-
-  workers/
-    ingestion_jobs.py
-    annotation_jobs.py
-
-docs/
-  entity_annotation_workflow.md
-  hybrid_retrieval.md
-  entity_manifest.md
-
-tests/
-  test_annotation_proposal.py
-  test_annotation_commit.py
-  test_entity_resolver.py
-  test_hybrid_retrieval.py
-  test_document_retrieval_readiness.py
-```
-
----
-
-## LLM Prompt Contract
-
-The LLM should be instructed to:
-
-```text
-Identify only entities that may require future retrieval clarification or disambiguation.
-Return evidence-backed candidates only.
-Prefer precision over recall.
-Do not invent canonical entities.
-Do not mutate the dictionary.
-Compare candidates against existing aliases.
-Flag near-collisions.
-Return structured JSON only.
-```
-
-### Required LLM output fields
-
-```text
-surface_form
-normalized_surface_form
-candidate_type
-reason
-evidence spans
-suggested action
-possible existing matches
-confidence
-requires_user_action
-importance
-```
-
-### Rejection rule
-
-```text
-No evidence span → candidate rejected.
-```
-
----
-
-## Entity Matching Rules
-
-Default entity resolution should be deterministic.
-
-```text
-exact normalized alias match first
-longest match wins
-no prefix matching by default
-boundary-aware phrase matching
-ambiguous matches require user confirmation
-```
-
----
-
-## Failure Modes and Mitigations
-
-### Over-Annotation
-
-Problem:
-
-```text
-LLM flags too many generic nouns.
-```
-
-Mitigation:
-
-```text
-require retrieval relevance
-prioritize title/path/repeated acronyms
-collapse low-confidence candidates
-allow bulk ignore
-```
-
-### Under-Annotation
-
-Problem:
-
-```text
-LLM misses internal shorthand.
-```
-
-Mitigation:
-
-```text
-include filename/path/title
-include existing dictionary
-include examples
-allow user to manually add entity
-```
-
-### Bad Deduplication
-
-Problem:
-
-```text
-LLM merges distinct entities.
-```
-
-Mitigation:
-
-```text
-human review required for merges
-exact alias rules
-near-collision warnings
-```
-
-### Hallucinated Entity
-
-Problem:
-
-```text
-LLM invents canonical labels.
-```
-
-Mitigation:
-
-```text
-require evidence spans
-store only user-confirmed entities
-keep LLM output as proposal only
-```
-
-### Partial Indexing
-
-Problem:
-
-```text
-embedding complete but annotation/search index incomplete.
-```
-
-Mitigation:
-
-```text
-document remains provisional
-retrieval_ready requires all required statuses complete
-```
-
----
-
-## Minimal First PR
-
-Recommended first PR scope:
-
-```text
-Annotation proposal and review payload only.
-```
-
-Include:
-
-```text
-annotation schemas
-LLM proposal interface
-candidate merge/dedupe
-review task persistence
-CLI export of review YAML/JSON
-unit tests
-```
-
-Do not include full hybrid retrieval in the first PR.
-
----
-
-## Implementation Phases
-
-### Phase 1 — Annotation Proposal
-
-```text
-add annotation schemas
-add LLM proposal job
-add candidate merge
-add review task model
-add CLI export
-```
-
-### Phase 2 — Entity Commit
-
-```text
-add entities
-add aliases
-add document_entities
-add commit endpoint/CLI
-add idempotent upserts
-```
-
-### Phase 3 — Search Index
-
-```text
-add chunk_search_index
-build derived search text
-include entity aliases
-add rebuild command
-```
-
-### Phase 4 — Hybrid Retrieval
-
-```text
-add entity resolver
-add lexical retrieval
-add rank fusion
-extend /api/retrieve
-add diagnostics
-```
-
-### Phase 5 — UI
-
-```text
-review task list
-candidate review form
-merge/split controls
-commit preview
-status dashboard
-```
-
----
-
-## Acceptance Criteria
-
-The workflow is complete when:
-
-- [ ] A document can be uploaded and normalized.
-- [ ] Chunks and embeddings are created.
-- [ ] The LLM proposes evidence-backed entity candidates.
-- [ ] The user can confirm, ignore, merge, split, or map candidates.
-- [ ] Confirmed entities and aliases are committed idempotently.
-- [ ] Documents are linked to confirmed entities.
-- [ ] Search index includes entity aliases without modifying source chunk content.
-- [ ] Document becomes `retrieval_ready` only after required indexing is complete.
-- [ ] Querying `PROJECT_NAME` retrieves the correct document even if the body omits `PROJECT_NAME`.
-- [ ] Retrieval diagnostics explain why a chunk was returned.
-
----
-
-## Summary
-
-This workflow turns ingestion into a controlled metadata-production pipeline.
-
-The important split is:
-
-```text
-LLM = proposer
-user = authority
-platform = source of truth
-retrieval = hybrid consumer of confirmed metadata
-```
-
-This is the right pattern for a context service that needs reliable project-aware retrieval rather than generic semantic similarity alone.
+Expected behavior:
+
+- exact aliases resolve to the correct canonical entity
+- linked documents are retrievable even if the document body omits the alias text
+- semantic retrieval still works unchanged
+- lexical and hybrid retrieval add explicit entity-aware recall

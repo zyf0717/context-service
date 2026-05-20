@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import uuid
 
 import typer
 import uvicorn
 
+from context_service.connectors import ingest_entity_manifest
 from context_service.connectors import ingest_local_path
 from context_service.connectors import ingest_local_file
 from context_service.config.settings import get_settings
 from context_service.db import ensure_vector_extension
 from context_service.db import initialize_database_resources
 from context_service.db import ping_database
+from context_service.db import rebuild_chunk_search_index
 from context_service.db import run_database_migrations
 from context_service.db import session_scope
 from context_service.db import verify_database_runtime
@@ -19,7 +22,8 @@ from context_service.logging import configure_logging
 from context_service.logging import get_logger
 from context_service.pipeline.runtime_embedding import verify_embedding_runtime
 from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
-from context_service.retrieval import retrieve_similar_chunks
+from context_service.retrieval import RetrievalMode
+from context_service.retrieval import retrieve_chunks
 
 app = typer.Typer(help="Context service operations.")
 db_app = typer.Typer(help="Database bootstrap and maintenance commands.")
@@ -72,21 +76,54 @@ def ingest_local_file_command(path: Path) -> None:
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
 
 
+@app.command("ingest-entity-manifest")
+def ingest_entity_manifest_command(path: Path) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    logger = get_logger(__name__)
+    verify_database_runtime(settings)
+
+    with session_scope() as session:
+        result = ingest_entity_manifest(session, path)
+        session.commit()
+
+    logger.info("Entity manifest ingestion completed", extra=result.to_dict())
+    typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
+@app.command("rebuild-search-index")
+def rebuild_search_index_command(
+    document_id: uuid.UUID | None = typer.Option(None, "--document-id"),
+) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    verify_database_runtime(settings)
+
+    with session_scope() as session:
+        result = rebuild_chunk_search_index(session, document_id=document_id)
+        session.commit()
+
+    typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
 @app.command("query-similar")
 def query_similar_command(
     query: str = typer.Option(DEFAULT_RETRIEVAL_QUERY, "--query"),
     limit: int = typer.Option(default=5, min=1),
+    mode: RetrievalMode = typer.Option(RetrievalMode.SEMANTIC, "--mode"),
+    debug: bool = typer.Option(False, "--debug"),
 ) -> None:
     settings = get_settings()
     configure_logging(settings)
     logger = get_logger(__name__)
-    embedding_runtime = verify_embedding_runtime(settings)
-    for warning in embedding_runtime["warnings"]:
-        logger.warning(str(warning), extra=embedding_runtime)
+    if mode != RetrievalMode.LEXICAL:
+        embedding_runtime = verify_embedding_runtime(settings)
+        for warning in embedding_runtime["warnings"]:
+            logger.warning(str(warning), extra=embedding_runtime)
     verify_database_runtime(settings)
 
     with session_scope() as session:
-        results = retrieve_similar_chunks(session, query, limit=limit, settings=settings)
+        results = retrieve_chunks(session, query, limit=limit, mode=mode, debug=debug, settings=settings)
 
     typer.echo(json.dumps([result.to_dict() for result in results], indent=2, sort_keys=True))
 

@@ -60,7 +60,7 @@ def truncate_context_tables(settings: Settings) -> None:
             connection.execute(
                 text(
                     """
-                    TRUNCATE TABLE embeddings, chunks, documents, source_files
+                    TRUNCATE TABLE chunk_search_index, document_entities, entity_aliases, entities, embeddings, chunks, documents, source_files
                     RESTART IDENTITY CASCADE
                     """
                 )

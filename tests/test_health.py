@@ -6,6 +6,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from context_service.api.main import create_app
+from context_service.retrieval import RetrievalMode
 from context_service.retrieval.vector_search import RetrievedChunk
 from tests.artifacts import write_json_artifact
 
@@ -28,7 +29,7 @@ def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
 
     monkeypatch.setattr("context_service.api.router.session_scope", fake_session_scope)
     monkeypatch.setattr(
-        "context_service.api.router.retrieve_similar_chunks",
+        "context_service.api.router.retrieve_chunks",
         lambda *_args, **_kwargs: [
             RetrievedChunk(
                 chunk_id=str(uuid.uuid4()),
@@ -43,6 +44,8 @@ def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
                 source_file_id=str(uuid.uuid4()),
                 source_uri="file:///tmp/sample.md",
                 title="sample.md",
+                retrieval_legs=["vector"],
+                vector_rank=1,
             )
         ],
     )
@@ -58,6 +61,7 @@ def test_retrieve_endpoint_returns_ranked_chunks(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json()["query"] == "stable retrieval"
     assert response.json()["limit"] == 3
+    assert response.json()["mode"] == RetrievalMode.SEMANTIC
     assert response.json()["results"][0]["citation_label"] == "sample.md#chunk-1"
 
 
