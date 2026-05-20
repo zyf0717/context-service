@@ -222,6 +222,8 @@ The operator loads canonical entities, aliases, and optional document links from
 context-service ingest-entity-manifest /path/to/entity-manifest.yaml
 ```
 
+A fully commented generic template lives at `docs/entity_manifest.template.yaml`.
+
 Manifest shape:
 
 ```yaml

@@ -1,0 +1,52 @@
+# Generic entity manifest template for context-service.
+#
+# Use this file as a starting point for runtime/operator manifests.
+# Keep real project names, aliases, source URIs, and document/entity links
+# out of the repo; copy this template elsewhere and fill in your own values.
+
+# Canonical entities that queries should be able to resolve.
+entities:
+  # One canonical entity record.
+  - key: entity_one
+    # Short stable type label for filtering or operator semantics.
+    type: project
+    # Human-readable name returned in diagnostics and used in derived search text.
+    display_name: Entity One
+    # Optional longer explanation of what the entity represents.
+    description: Generic placeholder entity used as a manifest template example.
+    # Query forms that should resolve exactly to this entity after normalization.
+    aliases:
+      # Good for exact uppercase shorthand queries.
+      - ENTITY_ONE
+      # Good for natural-language queries.
+      - entity one
+      # Good for hyphenated naming styles; normalization will collapse punctuation.
+      - entity-one
+
+  # A second synthetic entity to show how multiple entities are declared.
+  - key: entity_two
+    type: dataset
+    display_name: Entity Two
+    description: Second generic placeholder entity.
+    aliases:
+      - ENTITY_TWO
+      - entity two
+
+# Optional explicit links between already-ingested documents and canonical entities.
+# The document must already exist in the database from `ingest-local-file`.
+document_links:
+  # One document link group for a single source document.
+  - source_uri: file:///absolute/path/to/document.md
+    # Entities confirmed for that document.
+    entities:
+      # Link the document to `entity_one`.
+      - key: entity_one
+        # Current supported values are: primary, related, about.
+        relation_type: primary
+        # Relative importance of the link for ranking/boosting.
+        weight: 1.0
+
+      # A second example link from the same document to another entity.
+      - key: entity_two
+        relation_type: related
+        weight: 0.5

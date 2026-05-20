@@ -123,6 +123,8 @@ Implemented backend commands:
 
 Implemented manifest contract:
 
+See the fully commented generic template at `docs/entity_manifest.template.yaml`.
+
 ```yaml
 entities:
   - key: entity_one
