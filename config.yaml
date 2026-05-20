@@ -20,18 +20,33 @@ embedding_query_prefix: "Represent this sentence for searching relevant passages
 embedding_device: cpu
 embedding_device_policy: forbid
 embedding_remote_url:
+# Default retrieval mode when /api/retrieve/context omits mode.
 rag_default_mode: hybrid
+# Default number of chunks to fetch before post-filtering.
 rag_default_limit: 8
+# Maximum context blocks returned after filtering.
 rag_context_max_chunks: 6
+# Maximum kept chunks from the same document.
 rag_context_max_chunks_per_document: 2
+# Maximum characters kept per chunk excerpt.
 rag_context_max_chars_per_chunk: 700
+# Maximum total characters across all kept excerpts.
 rag_context_max_total_chars: 3500
+# If true, keep only the first chunk per document.
 rag_context_dedupe_by_document: true
+# If true, drop chunks without matched entities.
 rag_context_require_entity_match: false
+# Retrieval legs every kept chunk must include.
 rag_context_required_retrieval_legs: []
+# Minimum fusion score required; empty disables this filter.
 rag_context_min_fusion_score:
+# Maximum vector distance allowed; empty disables this filter.
 rag_context_max_distance:
+# Allowed MIME types; empty allows all types.
 rag_context_allowed_mime_types: []
+# Source URI prefixes to exclude from returned context.
 rag_context_excluded_source_uri_prefixes: []
+# If true, include matched entity labels in rendered context.
 rag_context_include_matched_entities: true
+# If true, include source URIs in rendered context.
 rag_context_include_source_uri: true
