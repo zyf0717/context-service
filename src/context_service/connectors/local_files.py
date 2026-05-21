@@ -47,6 +47,8 @@ SUPPORTED_LOCAL_EXTENSIONS = {
     **SUPPORTED_TEXT_EXTENSIONS,
     **SUPPORTED_BINARY_EXTENSIONS,
 }
+EXCLUDED_MANIFEST_EXTENSIONS = {".yaml", ".yml"}
+EXCLUDED_MANIFEST_NAME_TOKEN = "entity_manifest"
 
 logger = get_logger(__name__)
 
@@ -110,7 +112,9 @@ def collect_supported_local_files(path: str | Path) -> list[Path]:
     supported_files = [
         candidate
         for candidate in root_path.rglob("*")
-        if candidate.is_file() and candidate.suffix.lower() in SUPPORTED_LOCAL_EXTENSIONS
+        if candidate.is_file()
+        and candidate.suffix.lower() in SUPPORTED_LOCAL_EXTENSIONS
+        and not _is_excluded_manifest_file(candidate)
     ]
     supported_files.sort(
         key=lambda candidate: (
@@ -119,6 +123,13 @@ def collect_supported_local_files(path: str | Path) -> list[Path]:
         )
     )
     return supported_files
+
+
+def _is_excluded_manifest_file(path: Path) -> bool:
+    suffix = path.suffix.lower()
+    if suffix not in EXCLUDED_MANIFEST_EXTENSIONS:
+        return False
+    return EXCLUDED_MANIFEST_NAME_TOKEN in path.name.lower()
 
 
 def prepare_local_document(path: str | Path) -> PreparedLocalDocument:

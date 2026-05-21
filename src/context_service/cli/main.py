@@ -82,8 +82,14 @@ def generate_entity_manifest_command(path: Path) -> None:
     settings = get_settings()
     configure_logging(settings)
     logger = get_logger(__name__)
+    embedding_runtime = verify_embedding_runtime(settings)
+    for warning in embedding_runtime["warnings"]:
+        logger.warning(str(warning), extra=embedding_runtime)
+    verify_database_runtime(settings)
 
-    result = generate_entity_manifest(path)
+    with session_scope() as session:
+        result = generate_entity_manifest(session, path, settings=settings)
+        session.commit()
 
     logger.info("Entity manifest generation completed", extra=result.to_dict())
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))

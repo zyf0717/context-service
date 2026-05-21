@@ -6,6 +6,8 @@ import uuid
 
 import pytest
 
+import context_service.connectors.local_files as local_files_module
+
 from context_service.connectors.local_files import collect_supported_local_files
 from context_service.connectors.local_files import LocalFileIngestionResult
 from context_service.connectors.local_files import PreparedLocalDocument
@@ -106,6 +108,23 @@ def test_collect_supported_local_files_recurses_and_filters(tmp_path: Path) -> N
     )
 
     assert collected == [examples_dir / "sample.md", nested_dir / "slides.pdf"]
+
+
+def test_collect_supported_local_files_excludes_entity_manifest_yaml_when_yaml_supported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    examples_dir = tmp_path / "examples"
+    examples_dir.mkdir()
+    manifest_file = examples_dir / "entity_manifest_20260521.yaml"
+    manifest_file.write_text("entities: []\n", encoding="utf-8")
+    other_yaml = examples_dir / "notes.yaml"
+    other_yaml.write_text("note: keep\n", encoding="utf-8")
+
+    monkeypatch.setitem(local_files_module.SUPPORTED_LOCAL_EXTENSIONS, ".yaml", "application/yaml")
+
+    collected = collect_supported_local_files(examples_dir)
+
+    assert collected == [other_yaml]
 
 
 @pytest.mark.parametrize(

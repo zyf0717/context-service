@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
+from sqlalchemy.orm import Session
 
 from context_service.connectors.entity_manifest_processor import (
     validate_manifest_alias_collisions,
 )
 from context_service.connectors.local_files import SUPPORTED_LOCAL_EXTENSIONS
 from context_service.connectors.local_files import collect_supported_local_files
+from context_service.connectors.local_files import ingest_local_file
 from context_service.normalization import normalize_entity_key
 from context_service.normalization import normalize_lookup_text
 from context_service.schemas.entities import EntityManifest
@@ -18,8 +22,11 @@ from context_service.schemas.entities import EntityManifestDocumentEntityLink
 from context_service.schemas.entities import EntityManifestDocumentLink
 from context_service.schemas.entities import EntityManifestEntity
 
-DEFAULT_MANIFEST_FILENAME = "entity_manifest.yaml"
-DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX = ".entity_manifest.yaml"
+if TYPE_CHECKING:
+    from context_service.config.settings import Settings
+
+DEFAULT_MANIFEST_BASENAME = "entity_manifest"
+DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX = ".entity_manifest"
 DEFAULT_PLACEHOLDER_ENTITY_TYPE = "unknown"
 DEFAULT_DESCRIPTION_TEMPLATE = (
     "TODO: add description for {display_name}. Derived from {relative_path}."
@@ -39,9 +46,18 @@ class EntityManifestGenerationResult:
         return asdict(self)
 
 
-def generate_entity_manifest(path: str | Path) -> EntityManifestGenerationResult:
+def generate_entity_manifest(
+    session: Session,
+    path: str | Path,
+    *,
+    settings: Settings | None = None,
+) -> EntityManifestGenerationResult:
     input_path = Path(path).expanduser().resolve()
     source_files = _collect_manifest_source_files(input_path)
+
+    for source_file in source_files:
+        ingest_local_file(session, source_file, settings=settings)
+
     manifest = build_entity_manifest(input_path, source_files)
     validate_manifest_alias_collisions(manifest)
 
@@ -119,11 +135,32 @@ def _collect_manifest_source_files(input_path: Path) -> list[Path]:
 
 
 def _default_manifest_path(input_path: Path) -> Path:
+    timestamp = _manifest_timestamp()
     if input_path.is_dir():
-        return input_path / DEFAULT_MANIFEST_FILENAME
-    return input_path.with_name(
-        f"{input_path.stem}{DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX}"
-    )
+        candidate = input_path / f"{DEFAULT_MANIFEST_BASENAME}_{timestamp}.yaml"
+    else:
+        candidate = input_path.with_name(
+            f"{input_path.stem}{DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX}_{timestamp}.yaml"
+        )
+    return _allocate_unique_manifest_path(candidate)
+
+
+def _allocate_unique_manifest_path(candidate: Path) -> Path:
+    if not candidate.exists():
+        return candidate
+
+    suffix = 2
+    while True:
+        next_candidate = candidate.with_name(
+            f"{candidate.stem}_{suffix}{candidate.suffix}"
+        )
+        if not next_candidate.exists():
+            return next_candidate
+        suffix += 1
+
+
+def _manifest_timestamp() -> str:
+    return datetime.now().strftime("%Y%m%d_%H%M%S")
 
 
 def _display_label_for_source(source_file: Path, input_path: Path) -> str:

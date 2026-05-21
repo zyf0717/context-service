@@ -117,9 +117,23 @@ def test_generate_entity_manifest_command_outputs_json(monkeypatch, tmp_path) ->
     monkeypatch.setattr("context_service.cli.main.get_settings", lambda: object())
     monkeypatch.setattr("context_service.cli.main.configure_logging", lambda *_: None)
     monkeypatch.setattr("context_service.cli.main.get_logger", lambda *_: _LoggerStub())
+    monkeypatch.setattr("context_service.cli.main.verify_embedding_runtime", lambda *_: {"warnings": []})
+    monkeypatch.setattr("context_service.cli.main.verify_database_runtime", lambda *_: None)
+
+    class _FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def commit(self) -> None:
+            return None
+
+    monkeypatch.setattr("context_service.cli.main.session_scope", lambda: _FakeSession())
     monkeypatch.setattr(
         "context_service.cli.main.generate_entity_manifest",
-        lambda path: EntityManifestGenerationResult(
+        lambda _session, path, *, settings=None: EntityManifestGenerationResult(
             input_path=str(path),
             resolved_input_path=str(path),
             manifest_path=str(Path(path) / "entity_manifest.yaml"),
