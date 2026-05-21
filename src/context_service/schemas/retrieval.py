@@ -5,6 +5,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 
 from context_service.retrieval.types import RetrievalMode
+from context_service.schemas.entity_dictionary import EntityDictionaryEntry
 
 
 class RetrievalRequest(BaseModel):
@@ -43,3 +44,4 @@ class RetrievalResponse(BaseModel):
     limit: int
     mode: RetrievalMode
     results: list[RetrievalResult]
+    entity_dictionary: dict[str, EntityDictionaryEntry] = Field(default_factory=dict)

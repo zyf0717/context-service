@@ -38,6 +38,13 @@ Response shape highlights:
 - `limit`
 - `mode`
 - `results`
+- `entity_dictionary`
+
+`entity_dictionary` is keyed by canonical entity key and deduplicated across returned hits in first-seen order. Each entry includes:
+
+- `type`
+- `display_name`
+- `description`
 
 Each item in `results` includes chunk and provenance data such as:
 
@@ -130,8 +137,11 @@ Response shape highlights:
 - `truncated`
 - `applied_filters`
 
+`context_text` starts with a readable `Entity dictionary:` section when the final kept context blocks reference manifest-backed entities. The section is deduplicated by canonical entity key and only includes entities from blocks that survive post-filtering and caps.
+
 Notes:
 
 - `retrieval_limit` is the pre-filter fetch size, not the final number of returned context blocks.
 - String-list filter fields are normalized by trimming whitespace and removing duplicates.
 - Source URIs and matched entities may appear in rendered context depending on runtime settings.
+- The `Entity dictionary:` prefix is also included at the start of `grounded_user_message` because that payload embeds `context_text`.

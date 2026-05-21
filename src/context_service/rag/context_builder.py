@@ -7,6 +7,7 @@ from typing import Iterable
 
 from context_service.retrieval.types import RetrievalMode
 from context_service.retrieval.types import RetrievedChunk
+from context_service.schemas.entity_dictionary import EntityDictionaryEntry
 from context_service.schemas.rag_context import ContextBlock
 from context_service.schemas.rag_context import RagContextFilters
 from context_service.schemas.rag_context import RetrievalContextResponse
@@ -46,6 +47,20 @@ def resolve_rag_context_filters(
     return RagContextFilters(**merged)
 
 
+def prepare_rag_context_blocks(
+    results: list[RetrievedChunk],
+    *,
+    filters: RagContextFilters,
+) -> _RenderOutcome:
+    filtered_results = _apply_post_filters(results, filters)
+    capped_results, capped_truncated = _apply_result_caps(filtered_results, filters)
+    render_outcome = _render_context_blocks(capped_results, filters=filters)
+    return _RenderOutcome(
+        blocks=render_outcome.blocks,
+        truncated=capped_truncated or render_outcome.truncated,
+    )
+
+
 def build_rag_context_response(
     *,
     query: str,
@@ -55,15 +70,16 @@ def build_rag_context_response(
     filters: RagContextFilters,
     include_matched_entities: bool,
     include_source_uri: bool,
+    entity_dictionary: dict[str, EntityDictionaryEntry] | None = None,
+    render_outcome: _RenderOutcome | None = None,
 ) -> RetrievalContextResponse:
-    filtered_results = _apply_post_filters(results, filters)
-    capped_results, capped_truncated = _apply_result_caps(filtered_results, filters)
-    render_outcome = _render_context_blocks(capped_results, filters=filters)
+    render_outcome = render_outcome or prepare_rag_context_blocks(results, filters=filters)
 
     context_text = _build_context_text(
         render_outcome.blocks,
         include_matched_entities=include_matched_entities,
         include_source_uri=include_source_uri,
+        entity_dictionary=entity_dictionary or {},
     )
     grounded_user_message = _build_grounded_user_message(query, context_text)
     citations = _ordered_unique(_context_label(block) for block in render_outcome.blocks)
@@ -82,7 +98,7 @@ def build_rag_context_response(
         grounded_user_message=grounded_user_message,
         matched_entities=matched_entities,
         citations=citations,
-        truncated=capped_truncated or render_outcome.truncated,
+        truncated=render_outcome.truncated,
         applied_filters=filters.model_dump(mode='python'),
     )
 
@@ -228,9 +244,15 @@ def _build_context_text(
     *,
     include_matched_entities: bool,
     include_source_uri: bool,
+    entity_dictionary: dict[str, EntityDictionaryEntry],
 ) -> str:
+    rendered_sections: list[str] = []
+    entity_dictionary_text = _build_entity_dictionary_text(entity_dictionary)
+    if entity_dictionary_text:
+        rendered_sections.append(entity_dictionary_text)
+
     if not blocks:
-        return ''
+        return '\n\n'.join(rendered_sections)
 
     rendered_blocks: list[str] = []
     for block in blocks:
@@ -243,7 +265,24 @@ def _build_context_text(
         lines.append(block.content)
         rendered_blocks.append('\n'.join(lines))
 
-    return '\n\n'.join(rendered_blocks)
+    rendered_sections.extend(rendered_blocks)
+    return '\n\n'.join(rendered_sections)
+
+
+def _build_entity_dictionary_text(entity_dictionary: dict[str, EntityDictionaryEntry]) -> str:
+    if not entity_dictionary:
+        return ''
+
+    lines = ['Entity dictionary:']
+    for entity_key, entry in entity_dictionary.items():
+        parts = [
+            f'type={entry.type}',
+            f'display_name={entry.display_name}',
+        ]
+        if entry.description:
+            parts.append(f'description={entry.description}')
+        lines.append(f"{entity_key}: {'; '.join(parts)}")
+    return '\n'.join(lines)
 
 
 def _build_grounded_user_message(query: str, context_text: str) -> str:

@@ -4,7 +4,9 @@ from context_service.config.settings import get_settings
 from context_service.db import session_scope
 from context_service.rag import build_rag_context_response
 from context_service.rag import resolve_rag_context_filters
+from context_service.rag.context_builder import prepare_rag_context_blocks
 from context_service.retrieval import retrieve_chunks
+from context_service.retrieval.entity_dictionary import build_entity_dictionary
 from context_service.schemas.health import HealthResponse
 from context_service.schemas.rag_context import RetrievalContextRequest
 from context_service.schemas.rag_context import RetrievalContextResponse
@@ -36,12 +38,14 @@ def retrieve(request: RetrievalRequest) -> RetrievalResponse:
             debug=request.debug,
             settings=settings,
         )
+        entity_dictionary = build_entity_dictionary(session, results)
 
     return RetrievalResponse(
         query=request.query,
         limit=request.limit,
         mode=request.mode,
         results=results,
+        entity_dictionary=entity_dictionary,
     )
 
 
@@ -61,6 +65,8 @@ def retrieve_context(request: RetrievalContextRequest) -> RetrievalContextRespon
             debug=request.debug,
             settings=settings,
         )
+        render_outcome = prepare_rag_context_blocks(results, filters=effective_filters)
+        entity_dictionary = build_entity_dictionary(session, render_outcome.blocks)
 
     return build_rag_context_response(
         query=request.query,
@@ -70,4 +76,6 @@ def retrieve_context(request: RetrievalContextRequest) -> RetrievalContextRespon
         filters=effective_filters,
         include_matched_entities=settings.rag_context_include_matched_entities,
         include_source_uri=settings.rag_context_include_source_uri,
+        entity_dictionary=entity_dictionary,
+        render_outcome=render_outcome,
     )
