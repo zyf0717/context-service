@@ -6,7 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from context_service.connectors.entity_manifest import validate_manifest_alias_collisions
+from context_service.connectors.entity_manifest_processor import (
+    validate_manifest_alias_collisions,
+)
 from context_service.connectors.local_files import SUPPORTED_LOCAL_EXTENSIONS
 from context_service.connectors.local_files import collect_supported_local_files
 from context_service.normalization import normalize_entity_key
@@ -19,7 +21,9 @@ from context_service.schemas.entities import EntityManifestEntity
 DEFAULT_MANIFEST_FILENAME = "entity_manifest.yaml"
 DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX = ".entity_manifest.yaml"
 DEFAULT_PLACEHOLDER_ENTITY_TYPE = "unknown"
-DEFAULT_DESCRIPTION_TEMPLATE = "TODO: add description for {display_name}. Derived from {relative_path}."
+DEFAULT_DESCRIPTION_TEMPLATE = (
+    "TODO: add description for {display_name}. Derived from {relative_path}."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,23 +63,31 @@ def generate_entity_manifest(path: str | Path) -> EntityManifestGenerationResult
     )
 
 
-def build_entity_manifest(input_path: str | Path, source_files: list[Path]) -> EntityManifest:
+def build_entity_manifest(
+    input_path: str | Path, source_files: list[Path]
+) -> EntityManifest:
     resolved_input_path = Path(input_path).expanduser().resolve()
     if not source_files:
-        raise ValueError(f"Local path does not contain supported files: {resolved_input_path}")
+        raise ValueError(
+            f"Local path does not contain supported files: {resolved_input_path}"
+        )
 
     entities: list[EntityManifestEntity] = []
     document_links: list[EntityManifestDocumentLink] = []
     seen_labels: set[str] = set()
 
     for source_file in source_files:
-        label = _dedupe_label(_display_label_for_source(source_file, resolved_input_path), seen_labels)
+        label = _dedupe_label(
+            _display_label_for_source(source_file, resolved_input_path), seen_labels
+        )
         relative_path = _relative_path_for_source(source_file, resolved_input_path)
         entity = EntityManifestEntity(
             key=normalize_entity_key(label),
             type=DEFAULT_PLACEHOLDER_ENTITY_TYPE,
             display_name=label,
-            description=DEFAULT_DESCRIPTION_TEMPLATE.format(display_name=label, relative_path=relative_path),
+            description=DEFAULT_DESCRIPTION_TEMPLATE.format(
+                display_name=label, relative_path=relative_path
+            ),
             aliases=[label],
         )
         entities.append(entity)
@@ -109,7 +121,9 @@ def _collect_manifest_source_files(input_path: Path) -> list[Path]:
 def _default_manifest_path(input_path: Path) -> Path:
     if input_path.is_dir():
         return input_path / DEFAULT_MANIFEST_FILENAME
-    return input_path.with_name(f"{input_path.stem}{DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX}")
+    return input_path.with_name(
+        f"{input_path.stem}{DEFAULT_SINGLE_FILE_MANIFEST_SUFFIX}"
+    )
 
 
 def _display_label_for_source(source_file: Path, input_path: Path) -> str:

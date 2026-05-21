@@ -7,7 +7,7 @@ import uuid
 from typer.testing import CliRunner
 
 from context_service.cli.main import app
-from context_service.connectors.entity_manifest import EntityManifestIngestionResult
+from context_service.connectors.entity_manifest_processor import EntityManifestIngestionResult
 from context_service.connectors.entity_manifest_generator import EntityManifestGenerationResult
 from context_service.db.search_index import SearchIndexRebuildResult
 from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY

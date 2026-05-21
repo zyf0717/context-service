@@ -1,7 +1,7 @@
 """Source-specific ingestion adapters."""
-from context_service.connectors.entity_manifest import EntityManifestIngestionResult
-from context_service.connectors.entity_manifest import ingest_entity_manifest
-from context_service.connectors.entity_manifest import load_entity_manifest
+from context_service.connectors.entity_manifest_processor import EntityManifestIngestionResult
+from context_service.connectors.entity_manifest_processor import ingest_entity_manifest
+from context_service.connectors.entity_manifest_processor import load_entity_manifest
 from context_service.connectors.entity_manifest_generator import EntityManifestGenerationResult
 from context_service.connectors.entity_manifest_generator import generate_entity_manifest
 from context_service.connectors.local_files import LocalFileIngestionResult

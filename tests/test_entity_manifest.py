@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from context_service.connectors.entity_manifest import load_entity_manifest
-from context_service.connectors.entity_manifest import validate_manifest_alias_collisions
+from context_service.connectors.entity_manifest_processor import load_entity_manifest
+from context_service.connectors.entity_manifest_processor import validate_manifest_alias_collisions
 from context_service.normalization import normalize_entity_key
 from context_service.normalization import normalize_lookup_text
 from context_service.schemas.entities import EntityManifest

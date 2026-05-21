@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from context_service.connectors.entity_manifest import load_entity_manifest
+from context_service.connectors.entity_manifest_processor import load_entity_manifest
 from context_service.connectors.entity_manifest_generator import DEFAULT_PLACEHOLDER_ENTITY_TYPE
 from context_service.connectors.entity_manifest_generator import generate_entity_manifest
 
