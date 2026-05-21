@@ -7,6 +7,7 @@ import uuid
 import typer
 import uvicorn
 
+from context_service.connectors import generate_entity_manifest
 from context_service.connectors import ingest_entity_manifest
 from context_service.connectors import ingest_local_path
 from context_service.connectors import ingest_local_file
@@ -73,6 +74,18 @@ def ingest_local_file_command(path: Path) -> None:
         session.commit()
 
     logger.info("Local file ingestion completed", extra=result.to_dict())
+    typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
+@app.command("generate-entity-manifest")
+def generate_entity_manifest_command(path: Path) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    logger = get_logger(__name__)
+
+    result = generate_entity_manifest(path)
+
+    logger.info("Entity manifest generation completed", extra=result.to_dict())
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
 
 

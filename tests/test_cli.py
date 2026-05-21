@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import uuid
 
 from typer.testing import CliRunner
 
 from context_service.cli.main import app
 from context_service.connectors.entity_manifest import EntityManifestIngestionResult
+from context_service.connectors.entity_manifest_generator import EntityManifestGenerationResult
 from context_service.db.search_index import SearchIndexRebuildResult
 from context_service.retrieval import DEFAULT_RETRIEVAL_QUERY
 from context_service.retrieval import RetrievalMode
@@ -106,6 +108,38 @@ def test_query_similar_command_allows_mode_and_debug_override(monkeypatch) -> No
     assert calls == [("custom semantic query", 3, RetrievalMode.HYBRID, True)]
     assert len(embedding_checks) == 1
     assert json.loads(result.stdout) == []
+
+
+def test_generate_entity_manifest_command_outputs_json(monkeypatch, tmp_path) -> None:
+    source_dir = tmp_path / "docs"
+    source_dir.mkdir()
+
+    monkeypatch.setattr("context_service.cli.main.get_settings", lambda: object())
+    monkeypatch.setattr("context_service.cli.main.configure_logging", lambda *_: None)
+    monkeypatch.setattr("context_service.cli.main.get_logger", lambda *_: _LoggerStub())
+    monkeypatch.setattr(
+        "context_service.cli.main.generate_entity_manifest",
+        lambda path: EntityManifestGenerationResult(
+            input_path=str(path),
+            resolved_input_path=str(path),
+            manifest_path=str(Path(path) / "entity_manifest.yaml"),
+            files_discovered=3,
+            entity_count=3,
+            document_link_count=3,
+        ),
+    )
+
+    result = runner.invoke(app, ["generate-entity-manifest", str(source_dir)])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {
+        "document_link_count": 3,
+        "entity_count": 3,
+        "files_discovered": 3,
+        "input_path": str(source_dir),
+        "manifest_path": str(source_dir / "entity_manifest.yaml"),
+        "resolved_input_path": str(source_dir),
+    }
 
 
 def test_ingest_entity_manifest_command_outputs_json(monkeypatch, tmp_path) -> None:
