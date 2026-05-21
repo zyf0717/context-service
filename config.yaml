@@ -28,11 +28,11 @@ retrieval_priority_match_mode: phrase_boundary
 # Default retrieval mode when /api/retrieve/context omits mode.
 rag_default_mode: hybrid
 # Default number of chunks to fetch before post-filtering.
-rag_default_limit: 10
+rag_default_limit: 20
 # Maximum context blocks returned after filtering.
-rag_context_max_chunks: 6
+rag_context_max_chunks: 10
 # Maximum kept chunks from the same document.
-rag_context_max_chunks_per_document: 2
+rag_context_max_chunks_per_document: 3
 # Maximum characters kept per chunk excerpt.
 rag_context_max_chars_per_chunk: 1000
 # Maximum total characters across all kept excerpts.
