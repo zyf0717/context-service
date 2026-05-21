@@ -144,7 +144,8 @@ def _upsert_entity_aliases(session: Session, entity: Entity, manifest_entity: En
 
 def _normalized_alias_map(manifest_entity: EntityManifestEntity) -> dict[str, str]:
     aliases: dict[str, str] = {}
-    for alias_text in manifest_entity.aliases:
+    alias_candidates = [manifest_entity.key, manifest_entity.display_name, *manifest_entity.aliases]
+    for alias_text in alias_candidates:
         normalized_alias = normalize_lookup_text(alias_text)
         if not normalized_alias:
             continue

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from context_service.connectors.entity_manifest_processor import _normalized_alias_map
 from context_service.connectors.entity_manifest_processor import load_entity_manifest
 from context_service.connectors.entity_manifest_processor import validate_manifest_alias_collisions
 from context_service.normalization import normalize_entity_key
@@ -44,6 +45,23 @@ document_links:
     assert manifest.document_links[0].entities[0].relation_type == "primary"
 
 
+def test_implicit_key_and_display_name_are_added_to_alias_map() -> None:
+    entity = EntityManifestEntity(
+        key="EXAMPLE_PROJECT_INTERNAL",
+        type="project",
+        display_name="EXAMPLE_PROJECT",
+        aliases=["example project group", "EXAMPLE_PROJECT"],
+    )
+
+    alias_map = _normalized_alias_map(entity)
+
+    assert alias_map == {
+        "example project internal": "EXAMPLE_PROJECT_INTERNAL",
+        "example project": "EXAMPLE_PROJECT",
+        "example project group": "example project group",
+    }
+
+
 def test_validate_manifest_alias_collisions_rejects_cross_entity_collisions() -> None:
     manifest = EntityManifest(
         entities=[
@@ -58,6 +76,29 @@ def test_validate_manifest_alias_collisions_rejects_cross_entity_collisions() ->
                 type="project",
                 display_name="Entity Two",
                 aliases=["entity one"],
+            ),
+        ],
+        document_links=[],
+    )
+
+    with pytest.raises(ValueError, match="Alias collision"):
+        validate_manifest_alias_collisions(manifest)
+
+
+def test_validate_manifest_alias_collisions_considers_implicit_display_name_and_key() -> None:
+    manifest = EntityManifest(
+        entities=[
+            EntityManifestEntity(
+                key="example_project_internal",
+                type="project",
+                display_name="EXAMPLE_PROJECT",
+                aliases=[],
+            ),
+            EntityManifestEntity(
+                key="Entity Two",
+                type="project",
+                display_name="Entity Two",
+                aliases=["example_project"],
             ),
         ],
         document_links=[],
