@@ -162,6 +162,7 @@ Near-term plans already reflected in `docs/roadmap.md` and `docs/entity_aware_in
 ## Docs
 
 - [Runtime](docs/runtime.md)
+- [Retrieval API](docs/retrieval_api.md)
 - [Database](docs/database.md)
 - [Deployment](docs/deployment.md)
 - [Architecture](docs/architecture.md)
