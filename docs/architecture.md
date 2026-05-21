@@ -78,20 +78,24 @@ flowchart TD
 
     AI[POST /api/retrieve or query-similar] --> F
     F --> AJ[Normalize and validate retrieval request]
-    AJ --> AK[Resolve exact alias matches when mode requires]
-    AK --> AL[Build document-level entity enrichment context]
-    AL --> AM{Mode-aware candidate retrieval}
-    AM --> AN[Vector candidates]
-    AM --> AO[Lexical candidates]
-    AM --> AP[Entity-linked candidates for hybrid]
-    M --> AN
-    M --> AO
-    M --> AP
-    AN --> AQ[Shared ranking or passthrough stage]
-    AO --> AQ
-    AP --> AQ
-    AQ --> AT[Shape RetrievedChunk results with diagnostics]
-    AT --> AU[JSON response]
+    AJ --> AK[Resolve exact aliases and priority phrase matches]
+    AK --> AL{Priority entity scope found?}
+    AL -->|Yes| AM[Compute union of linked priority-entity documents]
+    AL -->|No| AN[Keep retrieval unscoped]
+    AM --> AO[Build document-level entity enrichment context]
+    AN --> AO
+    AO --> AP{Mode-aware candidate retrieval}
+    AP --> AQ[Scoped or unscoped vector candidates]
+    AP --> AR[Scoped or unscoped lexical candidates]
+    AP --> AS[Scoped entity-linked candidates for hybrid]
+    M --> AQ
+    M --> AR
+    M --> AS
+    AQ --> AT[Shared ranking or passthrough stage]
+    AR --> AT
+    AS --> AT
+    AT --> AU[Shape RetrievedChunk results with diagnostics]
+    AU --> AV[JSON response]
 
     AR[pytest unit, live, and e2e suites] --> G
     AR --> S
@@ -106,7 +110,8 @@ The retrieval package now uses one staged pipeline for all three modes.
 
 ```text
 request normalization and validation
-→ query entity resolution when mode != semantic
+→ exact alias resolution plus priority phrase matching
+→ optional priority document scope computation
 → document-level entity enrichment context
 → mode-aware candidate retrieval
 → shared ranking or passthrough stage
@@ -115,9 +120,10 @@ request normalization and validation
 
 Notes:
 
-- semantic mode uses the shared pipeline but only executes the vector candidate path
-- lexical mode uses the shared pipeline with lexical candidates plus document-level entity enrichment
-- hybrid mode combines vector, lexical, and entity-linked candidates through the shared fusion stage
+- semantic mode stays vector-only unless a priority entity phrase match scopes retrieval to linked documents
+- lexical mode preserves exact-entity recall and additionally scopes to linked priority-entity documents when present
+- hybrid mode combines vector, lexical, and entity-linked candidates through the shared fusion stage inside the same scope when one is present
+- no-entity queries keep the existing unscoped retrieval behavior
 - document-level matched entity keys are propagated during final result shaping
 
 ## Components

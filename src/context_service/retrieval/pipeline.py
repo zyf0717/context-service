@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
 
+from context_service.retrieval.entity_resolver import resolve_document_ids_for_entities
 from context_service.retrieval.entity_resolver import resolve_query_entities
 from context_service.retrieval.entity_search import lookup_document_entity_matches
 from context_service.retrieval.entity_search import retrieve_entity_linked_chunks
@@ -27,6 +28,9 @@ OVERSAMPLE_FACTOR = 3
 VECTOR_WEIGHT = 1.0
 LEXICAL_WEIGHT = 1.0
 ENTITY_WEIGHT = 1.0
+DEFAULT_PRIORITY_ENTITY_TYPES = ['project']
+DEFAULT_PRIORITY_MATCH_MODE = 'phrase_boundary'
+
 
 
 def retrieve_chunks(
@@ -52,6 +56,7 @@ def retrieve_chunks(
     return shape_results(fused_results)[: request.limit]
 
 
+
 def build_request_context(
     query_text: str,
     *,
@@ -62,9 +67,9 @@ def build_request_context(
 ) -> RetrievalRequestContext:
     normalized_query = query_text.strip()
     if limit <= 0:
-        raise ValueError("limit must be greater than zero.")
+        raise ValueError('limit must be greater than zero.')
     if not normalized_query:
-        raise ValueError("query_text cannot be empty.")
+        raise ValueError('query_text cannot be empty.')
     return RetrievalRequestContext(
         normalized_query=normalized_query,
         limit=limit,
@@ -74,15 +79,43 @@ def build_request_context(
     )
 
 
+
 def resolve_query_entities_for_request(
     session: Session,
     request: RetrievalRequestContext,
 ) -> QueryEntityResolution:
-    if request.mode == RetrievalMode.SEMANTIC:
-        return QueryEntityResolution()
-    return QueryEntityResolution(
-        resolved_entities=resolve_query_entities(session, request.normalized_query),
+    priority_entity_types = (
+        list(request.settings.retrieval_priority_entity_types)
+        if request.settings is not None
+        else list(DEFAULT_PRIORITY_ENTITY_TYPES)
     )
+    priority_match_mode = (
+        request.settings.retrieval_priority_match_mode
+        if request.settings is not None
+        else DEFAULT_PRIORITY_MATCH_MODE
+    )
+    resolved_entities, priority_scope_entities = resolve_query_entities(
+        session,
+        request.normalized_query,
+        priority_entity_types=priority_entity_types,
+        priority_match_mode=priority_match_mode,
+    )
+
+    scope_applied = bool(priority_scope_entities)
+    scoped_document_ids: list[str] = []
+    if scope_applied:
+        scoped_document_ids = resolve_document_ids_for_entities(
+            session,
+            [entity.entity_id for entity in priority_scope_entities],
+        )
+
+    return QueryEntityResolution(
+        resolved_entities=resolved_entities,
+        priority_scope_entities=priority_scope_entities,
+        scoped_document_ids=scoped_document_ids,
+        scope_applied=scope_applied,
+    )
+
 
 
 def build_document_entity_context(
@@ -90,16 +123,47 @@ def build_document_entity_context(
     request: RetrievalRequestContext,
     entity_resolution: QueryEntityResolution,
 ) -> DocumentEntityContext:
-    if request.mode == RetrievalMode.SEMANTIC or not entity_resolution.resolved_entities:
-        return DocumentEntityContext()
+    if entity_resolution.scope_applied and not entity_resolution.scoped_document_ids:
+        return DocumentEntityContext(
+            scoped_document_ids=[],
+            scope_applied=True,
+        )
+
+    if request.mode == RetrievalMode.SEMANTIC:
+        entities_for_context = entity_resolution.priority_scope_entities
+    else:
+        entities_for_context = entity_resolution.resolved_entities
+
+    if not entities_for_context:
+        return DocumentEntityContext(
+            scoped_document_ids=list(entity_resolution.scoped_document_ids),
+            scope_applied=entity_resolution.scope_applied,
+        )
+
     matched_document_entities, document_entity_weights = lookup_document_entity_matches(
         session,
-        entity_resolution.resolved_entities,
+        entities_for_context,
     )
+    if entity_resolution.scope_applied:
+        scoped_ids = set(entity_resolution.scoped_document_ids)
+        matched_document_entities = {
+            document_id: entities
+            for document_id, entities in matched_document_entities.items()
+            if document_id in scoped_ids
+        }
+        document_entity_weights = {
+            document_id: weight
+            for document_id, weight in document_entity_weights.items()
+            if document_id in scoped_ids
+        }
+
     return DocumentEntityContext(
         matched_document_entities=matched_document_entities,
         document_entity_weights=document_entity_weights,
+        scoped_document_ids=list(entity_resolution.scoped_document_ids),
+        scope_applied=entity_resolution.scope_applied,
     )
+
 
 
 def retrieve_candidate_sets(
@@ -112,25 +176,38 @@ def retrieve_candidate_sets(
     if request.mode == RetrievalMode.HYBRID:
         candidate_limit = max(request.limit * OVERSAMPLE_FACTOR, request.limit)
 
+    if document_entity_context.scope_applied and not document_entity_context.scoped_document_ids:
+        return CandidateSet(candidate_limit=candidate_limit)
+
     vector_results: list[RetrievedChunk] = []
     lexical_results: list[RetrievedChunk] = []
     entity_results: list[RetrievedChunk] = []
     entity_weights: dict[str, float] = {}
+
+    vector_document_ids = (
+        document_entity_context.scoped_document_ids
+        if document_entity_context.scope_applied
+        else None
+    )
+    lexical_document_ids = _resolve_lexical_document_scope(entity_resolution, document_entity_context)
 
     if request.mode in (RetrievalMode.SEMANTIC, RetrievalMode.HYBRID):
         vector_results = retrieve_similar_chunks(
             session,
             request.normalized_query,
             limit=candidate_limit,
+            document_ids=vector_document_ids,
             settings=request.settings,
         )
     if request.mode in (RetrievalMode.LEXICAL, RetrievalMode.HYBRID):
-        lexical_results = retrieve_lexical_chunks(
-            session,
-            request.normalized_query,
-            limit=candidate_limit,
-            resolved_entities=entity_resolution.resolved_entities,
-        )
+        if lexical_document_ids is None or lexical_document_ids:
+            lexical_results = retrieve_lexical_chunks(
+                session,
+                request.normalized_query,
+                limit=candidate_limit,
+                resolved_entities=entity_resolution.resolved_entities,
+                document_ids=lexical_document_ids,
+            )
     if request.mode == RetrievalMode.HYBRID:
         entity_results, entity_weights = retrieve_entity_linked_chunks(
             session,
@@ -146,6 +223,19 @@ def retrieve_candidate_sets(
         entity_weights=entity_weights,
         candidate_limit=candidate_limit,
     )
+
+
+
+def _resolve_lexical_document_scope(
+    entity_resolution: QueryEntityResolution,
+    document_entity_context: DocumentEntityContext,
+) -> list[str] | None:
+    if document_entity_context.scope_applied:
+        return list(document_entity_context.scoped_document_ids)
+    if entity_resolution.resolved_entities:
+        return sorted(document_entity_context.matched_document_entities)
+    return None
+
 
 
 def assemble_ranked_results(
@@ -173,6 +263,7 @@ def assemble_ranked_results(
     )
 
 
+
 def build_passthrough_result(
     result: RetrievedChunk,
     document_entity_context: DocumentEntityContext,
@@ -189,6 +280,7 @@ def build_passthrough_result(
         fusion_score=result.fusion_score,
         debug=result.debug,
     )
+
 
 
 def fuse_candidate_results(
@@ -221,25 +313,25 @@ def fuse_candidate_results(
         matched_entities.update(matched_document_entities.get(base.document_id, []))
         if vector_result is not None:
             score += reciprocal_rank_fusion(vector_result.vector_rank or 1, weight=VECTOR_WEIGHT)
-            retrieval_legs.append("vector")
+            retrieval_legs.append('vector')
         if lexical_result is not None:
             score += reciprocal_rank_fusion(lexical_result.lexical_rank or 1, weight=LEXICAL_WEIGHT)
-            retrieval_legs.append("lexical")
+            retrieval_legs.append('lexical')
             matched_entities.update(lexical_result.matched_entities)
         if entity_result is not None:
             score += reciprocal_rank_fusion(entity_result.entity_rank or 1, weight=ENTITY_WEIGHT)
             score += bounded_entity_bonus(entity_weights.get(chunk_id))
-            retrieval_legs.append("entity")
+            retrieval_legs.append('entity')
             matched_entities.update(entity_result.matched_entities)
 
         debug_payload = None
         if debug:
             debug_payload = {
-                "vector_rank": vector_result.vector_rank if vector_result else None,
-                "lexical_rank": lexical_result.lexical_rank if lexical_result else None,
-                "entity_rank": entity_result.entity_rank if entity_result else None,
-                "entity_weight": entity_weights.get(chunk_id),
-                "retrieval_legs": retrieval_legs,
+                'vector_rank': vector_result.vector_rank if vector_result else None,
+                'lexical_rank': lexical_result.lexical_rank if lexical_result else None,
+                'entity_rank': entity_result.entity_rank if entity_result else None,
+                'entity_weight': entity_weights.get(chunk_id),
+                'retrieval_legs': retrieval_legs,
             }
 
         fused_results.append(
@@ -258,6 +350,7 @@ def fuse_candidate_results(
     return sort_fused_chunk_results(fused_results)
 
 
+
 def shape_results(results: list[FusedChunkResult]) -> list[RetrievedChunk]:
     return [
         replace(
@@ -272,6 +365,7 @@ def shape_results(results: list[FusedChunkResult]) -> list[RetrievedChunk]:
         )
         for result in results
     ]
+
 
 
 def sort_fused_chunk_results(results: list[FusedChunkResult]) -> list[FusedChunkResult]:

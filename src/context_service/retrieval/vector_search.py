@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+import uuid
 
 from sqlalchemy import Select
 from sqlalchemy import select
@@ -22,18 +23,22 @@ if TYPE_CHECKING:
     from context_service.config.settings import Settings
 
 
+
 def retrieve_similar_chunks(
     session: Session,
     query_text: str,
     *,
     limit: int = 5,
+    document_ids: list[str] | None = None,
     settings: Settings | None = None,
 ) -> list[RetrievedChunk]:
     normalized_query = query_text.strip()
     if not normalized_query:
-        raise ValueError("query_text cannot be empty.")
+        raise ValueError('query_text cannot be empty.')
     if limit <= 0:
-        raise ValueError("limit must be greater than zero.")
+        raise ValueError('limit must be greater than zero.')
+    if document_ids is not None and not document_ids:
+        return []
 
     if settings is None:
         query_embedding = embed_query_text(normalized_query)
@@ -55,17 +60,19 @@ def retrieve_similar_chunks(
         embedding_model=query_embedding.embedding_model,
         dimensions=query_embedding.dimensions,
         limit=limit,
+        document_ids=document_ids,
     )
     rows = session.execute(statement).mappings().all()
 
     return [
         map_row_to_retrieved_chunk(
             row,
-            retrieval_legs=["vector"],
+            retrieval_legs=['vector'],
             vector_rank=index,
         )
         for index, row in enumerate(rows, start=1)
     ]
+
 
 
 def _build_retrieval_statement(
@@ -74,20 +81,21 @@ def _build_retrieval_statement(
     embedding_model: str,
     dimensions: int,
     limit: int,
+    document_ids: list[str] | None,
 ) -> Select[tuple[Any, ...]]:
-    distance = Embedding.embedding_values.cosine_distance(query_vector).label("distance")
+    distance = Embedding.embedding_values.cosine_distance(query_vector).label('distance')
 
-    return (
+    statement = (
         select(
-            Chunk.id.label("chunk_id"),
+            Chunk.id.label('chunk_id'),
             Chunk.chunk_index,
             Chunk.content,
             Chunk.citation_label,
-            Document.id.label("document_id"),
+            Document.id.label('document_id'),
             Document.content_hash,
             Document.mime_type,
             Document.title,
-            SourceFile.id.label("source_file_id"),
+            SourceFile.id.label('source_file_id'),
             SourceFile.source_uri,
             Embedding.embedding_model,
             distance,
@@ -99,3 +107,6 @@ def _build_retrieval_statement(
         .order_by(distance.asc(), Chunk.chunk_index.asc())
         .limit(limit)
     )
+    if document_ids is not None:
+        statement = statement.where(Chunk.document_id.in_([uuid.UUID(value) for value in document_ids]))
+    return statement

@@ -25,12 +25,17 @@ class RetrievalRequestContext:
 @dataclass(frozen=True, slots=True)
 class QueryEntityResolution:
     resolved_entities: list[ResolvedEntity] = field(default_factory=list)
+    priority_scope_entities: list[ResolvedEntity] = field(default_factory=list)
+    scoped_document_ids: list[str] = field(default_factory=list)
+    scope_applied: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentEntityContext:
     matched_document_entities: dict[str, list[str]] = field(default_factory=dict)
     document_entity_weights: dict[str, float] = field(default_factory=dict)
+    scoped_document_ids: list[str] = field(default_factory=list)
+    scope_applied: bool = False
 
 
 @dataclass(frozen=True, slots=True)

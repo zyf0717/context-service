@@ -325,23 +325,28 @@ Query flow:
 
 ```mermaid
 flowchart TD
-    A[Normalize and validate request] --> B[Resolve exact alias matches when mode requires]
-    B --> C[Build document-level entity enrichment context]
-    C --> D{Mode-aware candidate retrieval}
-    D --> E[Vector candidates]
-    D --> F[Lexical candidates]
-    D --> G[Entity-linked candidates for hybrid]
-    E --> H[Shared ranking or passthrough stage]
-    F --> H
-    G --> H
-    H --> I[Shape RetrievedChunk results with diagnostics]
+    A[Normalize and validate request] --> B[Resolve exact aliases and priority phrase matches]
+    B --> C{Priority entity scope found?}
+    C -->|Yes| D[Compute union of linked project documents]
+    C -->|No| E[Keep retrieval unscoped]
+    D --> F[Build document-level entity enrichment context]
+    E --> F
+    F --> G{Mode-aware candidate retrieval}
+    G --> H[Scoped or unscoped vector candidates]
+    G --> I[Scoped or unscoped lexical candidates]
+    G --> J[Scoped entity-linked candidates for hybrid]
+    H --> K[Shared ranking or passthrough stage]
+    I --> K
+    J --> K
+    K --> L[Shape RetrievedChunk results with diagnostics]
 ```
 
 Current pipeline behavior:
 
-- semantic mode runs through the shared pipeline but only executes the vector candidate path
-- lexical mode runs through the shared pipeline, uses the derived search index, and carries document-level entity matches into the final result
-- hybrid mode combines vector, lexical, and entity-linked candidates in the shared fusion stage
+- semantic mode stays vector-only unless a priority entity phrase match scopes retrieval to linked documents
+- lexical mode preserves exact-entity recall and additionally scopes to linked priority-entity documents when priority matches are found
+- hybrid mode combines vector, lexical, and entity-linked candidates inside the same priority document scope when one is present
+- queries with no matched entities follow the existing unscoped retrieval path
 - entity boosts remain bounded to reduce double-counting
 - final result shaping propagates matched canonical keys for linked documents, including vector-only hybrid hits
 
@@ -349,17 +354,18 @@ Current pipeline behavior:
 
 ## Matching Rules
 
-The current MVP keeps matching intentionally strict.
+The current retrieval rules keep exact matching for general entities but allow scoped priority phrase matches.
 
 ```text
 entity key normalization: lowercase underscore canonical form
-alias resolution: exact normalized text only
+general alias resolution: exact normalized text only
+priority entity scoping: normalized whole-phrase match anywhere in the query
 no prefix matching
 no regex matching
 no fuzzy matching
 ```
 
-This prevents similarly named entities from bleeding into one another through partial matches.
+This keeps non-priority entities strict while allowing configured priority entity types such as `project` to scope retrieval from longer user queries.
 
 ---
 
@@ -403,6 +409,7 @@ context-service query-similar --query "entity one" --mode hybrid --debug
 Expected behavior:
 
 - exact aliases resolve to the correct canonical entity
+- priority entity phrases inside longer queries can scope retrieval to linked documents
 - linked documents are retrievable even if the document body omits the alias text
-- semantic retrieval still works unchanged
+- queries with no matched entities still run through normal unscoped retrieval
 - lexical and hybrid retrieval add explicit entity-aware recall

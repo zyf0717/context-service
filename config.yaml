@@ -20,6 +20,11 @@ embedding_query_prefix: "Represent this sentence for searching relevant passages
 embedding_device: cpu
 embedding_device_policy: forbid
 embedding_remote_url:
+# Entity types that hard-scope retrieval when matched inside the query.
+retrieval_priority_entity_types:
+  - project
+# Matching strategy for priority entity scoping.
+retrieval_priority_match_mode: phrase_boundary
 # Default retrieval mode when /api/retrieve/context omits mode.
 rag_default_mode: hybrid
 # Default number of chunks to fetch before post-filtering.

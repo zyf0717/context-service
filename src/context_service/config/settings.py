@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     embedding_remote_url: str | None = None
     embedding_remote_timeout_seconds: float = 30.0
     embedding_remote_bearer_token: str | None = None
+    retrieval_priority_entity_types: list[str] = Field(default_factory=lambda: ['project'])
+    retrieval_priority_match_mode: Literal['phrase_boundary'] = 'phrase_boundary'
     rag_default_mode: RetrievalMode = RetrievalMode.HYBRID
     rag_default_limit: int = 8
     rag_context_max_chunks: int = 6
