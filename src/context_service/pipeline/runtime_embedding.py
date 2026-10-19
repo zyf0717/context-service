@@ -245,6 +245,7 @@ def _get_fastembed_model(
     device: str,
     cache_directory: str | None,
     providers: tuple[str, ...] | None = None,
+    threads: int | None = None,
 ):
     try:
         from fastembed import TextEmbedding
@@ -259,6 +260,8 @@ def _get_fastembed_model(
 
     if providers:
         model_kwargs["providers"] = list(providers)
+    if threads is not None:
+        model_kwargs["threads"] = threads
 
     return TextEmbedding(**model_kwargs)
 
@@ -329,6 +332,20 @@ def _coerce_embedding_values(values: object, expected_dimensions: int) -> list[f
 
 
 def _embed_texts_via_remote_http(
+    texts: list[str],
+    *,
+    settings: Settings,
+    input_type: str,
+) -> list[object]:
+    embeddings = []
+    for start in range(0, len(texts), 8):
+        embeddings.extend(
+            _embed_remote_batch(texts[start:start + 8], settings=settings, input_type=input_type)
+        )
+    return embeddings
+
+
+def _embed_remote_batch(
     texts: list[str],
     *,
     settings: Settings,

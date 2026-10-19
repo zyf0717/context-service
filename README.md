@@ -20,6 +20,7 @@ Implemented today:
 - semantic, lexical, and hybrid retrieval over CLI and HTTP
 - shared staged retrieval pipeline across semantic, lexical, and hybrid modes
 - live-tested native Python and Compose verification paths
+- independent ONNX embedding API on port `8102`, reusable without Postgres
 
 Planned expansion:
 
@@ -75,7 +76,7 @@ This quickstart exercises the implemented path: local ingest -> chunk -> embed -
    - `pip install '.[sentence-transformers]'` for the optional heavier local/GPU sentence-transformers path
 3. set `CONTEXT_SERVICE_DATABASE_URL`
 4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
-5. for semantic retrieval in constrained deployments, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
+5. start the independent model process with `context-service serve-embeddings` in another terminal; retrieval defaults to `http://127.0.0.1:8102/embed`
 6. run `context-service db init`
 7. run `context-service ingest-local-file <path>`
 8. run `context-service ingest-entity-manifest <external-manifest.yaml>`
@@ -95,7 +96,8 @@ Default runtime settings today:
 
 - API host `0.0.0.0`
 - API port `8100`
-- default semantic backend `onnx`
+- default semantic backend `remote_http`
+- independent model API on `127.0.0.1:8102`, using ONNX on CPU
 - default device `cpu`
 - default device policy `forbid`
 - semantic baseline model `BAAI/bge-small-en-v1.5`

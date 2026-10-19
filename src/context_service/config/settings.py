@@ -49,14 +49,16 @@ class Settings(BaseSettings):
     chunking_backend: Literal['native', 'llamaindex_sentence'] = 'llamaindex_sentence'
     chunk_size_tokens: int = DEFAULT_CHUNK_SIZE_TOKENS
     chunk_overlap_tokens: int = DEFAULT_CHUNK_OVERLAP_TOKENS
-    embedding_backend: Literal['hashing', 'remote_http', 'onnx', 'sentence_transformer'] = 'onnx'
+    embedding_backend: Literal['hashing', 'remote_http', 'onnx', 'sentence_transformer'] = 'remote_http'
     embedding_model_name: str = BGE_SMALL_EN_V1_5_MODEL
     embedding_dimensions: int = BGE_SMALL_EN_V1_5_DIMENSIONS
     embedding_query_prefix: str = BGE_SMALL_EN_V1_5_QUERY_PREFIX
     embedding_device: str = 'cpu'
     embedding_device_policy: Literal['require', 'auto', 'forbid'] = 'forbid'
     embedding_cache_directory: str | None = None
-    embedding_remote_url: str | None = None
+    embedding_remote_url: str | None = 'http://127.0.0.1:8102/embed'
+    embedding_server_port: int = Field(default=8102, ge=1, le=65535)
+    embedding_server_threads: int = Field(default=2, ge=1)
     embedding_remote_timeout_seconds: float = 30.0
     embedding_remote_bearer_token: str | None = None
     retrieval_priority_entity_types: list[str] = Field(default_factory=lambda: ['project'])

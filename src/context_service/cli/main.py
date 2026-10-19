@@ -56,6 +56,22 @@ def show_config() -> None:
     typer.echo(settings.model_dump_json(indent=2))
 
 
+@app.command("serve-embeddings")
+def serve_embeddings(
+    host: str = typer.Option(default="127.0.0.1"),
+    port: int | None = typer.Option(default=None, min=1, max=65535),
+) -> None:
+    """Serve the CPU embedding model independently of Postgres and retrieval."""
+    settings = get_settings()
+    configure_logging(settings)
+    uvicorn.run(
+        "context_service.api.embeddings:app",
+        host=host,
+        port=port or settings.embedding_server_port,
+        log_config=None,
+    )
+
+
 @app.command("ingest-local-file")
 def ingest_local_file_command(path: Path) -> None:
     settings = get_settings()

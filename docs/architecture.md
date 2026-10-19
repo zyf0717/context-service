@@ -29,6 +29,13 @@ Borrowed from LlamaIndex where it is the better fit:
 
 ## Runtime Flow
 
+The model is also independently runnable with `context-service serve-embeddings`
+on port 8102. Its FastAPI application has no database lifecycle. It reuses the
+ONNX CPU model loader, serves normalized vectors, and validates complete input
+length before inference. Retrieval defaults to the existing `remote_http`
+client contract; ingestion and query preparation retain their existing behavior.
+Projects can share the model process while keeping separate content stores.
+
 ```mermaid
 flowchart TD
     A[Operator or developer] --> B{Choose runtime shape}
