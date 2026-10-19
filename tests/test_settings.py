@@ -116,17 +116,19 @@ port: 9001
 
 
 
-def test_settings_default_to_onnx_semantic_backend() -> None:
+def test_settings_default_to_standalone_embedding_service() -> None:
     settings = Settings(_env_file=None)
 
     assert settings.chunking_backend == 'llamaindex_sentence'
     assert settings.chunk_size_tokens == 256
     assert settings.chunk_overlap_tokens == 50
-    assert settings.embedding_backend == 'onnx'
+    assert settings.embedding_backend == 'remote_http'
     assert settings.embedding_model_name == 'BAAI/bge-small-en-v1.5'
     assert settings.embedding_dimensions == 384
     assert settings.embedding_device_policy == 'forbid'
-    assert settings.embedding_remote_url is None
+    assert settings.embedding_remote_url == 'http://127.0.0.1:8102/embed'
+    assert settings.embedding_server_port == 8102
+    assert settings.embedding_server_threads == 2
     assert settings.retrieval_priority_entity_types == ['project']
     assert settings.retrieval_priority_match_mode == 'phrase_boundary'
 

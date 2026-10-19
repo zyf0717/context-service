@@ -7,6 +7,7 @@
 Primary entrypoints:
 
 - `context-service serve`
+- `context-service serve-embeddings` (independent model API; no Postgres required)
 - `uvicorn context_service.api.main:app`
 
 Supporting CLI commands:
@@ -64,7 +65,7 @@ Minimal native workflow:
 4. optionally set `CONTEXT_SERVICE_DATABASE_ADMIN_URL`
 5. optionally override runtime settings via `CONTEXT_SERVICE_*`
 6. run `context-service db init`
-7. run `context-service serve`
+7. run `context-service serve-embeddings` in a separate terminal, then `context-service serve`
 
 ## Native Development Split
 
@@ -76,8 +77,8 @@ Minimal native workflow:
 
 Embedding modes:
 
-- preferred constrained production path: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=remote_http` and `CONTEXT_SERVICE_EMBEDDING_REMOTE_URL=<embedding-service-url>`
-- local lightweight semantic path: use the default `onnx` backend from `config.yaml`, `CONTEXT_SERVICE_EMBEDDING_DEVICE=cpu`, and `CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=forbid`
+- default path: `remote_http` at `http://127.0.0.1:8102/embed`, served by `context-service serve-embeddings`
+- optional in-process semantic path: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`, `CONTEXT_SERVICE_EMBEDDING_DEVICE=cpu`, and `CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=forbid`
 - optional heavier local/GPU path: install `.[sentence-transformers]`, set `CONTEXT_SERVICE_EMBEDDING_BACKEND=sentence_transformer`, choose `CONTEXT_SERVICE_EMBEDDING_DEVICE` such as `cuda`, `mps`, or `rocm`, and usually set `CONTEXT_SERVICE_EMBEDDING_DEVICE_POLICY=require`
 - deterministic test-only scaffold: set `CONTEXT_SERVICE_EMBEDDING_BACKEND=hashing`, `CONTEXT_SERVICE_EMBEDDING_MODEL_NAME=hashing-v1`, and `CONTEXT_SERVICE_EMBEDDING_DIMENSIONS=384`
 
@@ -89,13 +90,67 @@ Local embedding runtimes run a startup preflight. The service uses PyTorch as th
 - request JSON: `{"texts": [...], "model_name": "BAAI/bge-small-en-v1.5", "dimensions": 384, "input_type": "query|passage", "normalize": true}`
 - response JSON: `{"embeddings": [[...], ...]}`
 
+## Standalone Model API
+
+The model process is independent of retrieval, databases, schemas, and ingestion.
+It always serves the configured BGE-small model through the existing ONNX CPU
+runtime. It loads and probes the model once at startup, uses two inference threads
+by default, and serializes inference to avoid CPU oversubscription. No PyTorch
+installation is needed. First startup downloads model files if they are not cached.
+
+```bash
+conda run --no-capture-output -n context-service context-service serve-embeddings
+```
+
+Native binding defaults to `127.0.0.1:8102`; use `--host` and `--port` to override.
+`CONTEXT_SERVICE_EMBEDDING_SERVER_PORT` and
+`CONTEXT_SERVICE_EMBEDDING_SERVER_THREADS` control the default port and ONNX thread
+count. The existing `CONTEXT_SERVICE_EMBEDDING_CACHE_DIRECTORY` selects the model
+cache. The model process does not use `embedding_backend` or `embedding_remote_url`:
+those select how retrieval clients obtain embeddings.
+
+Any repository can use the API with its own HTTP client:
+
+```bash
+curl http://127.0.0.1:8102/health
+curl http://127.0.0.1:8102/info
+curl http://127.0.0.1:8102/embed \
+  -H 'Content-Type: application/json' \
+  -d '{"texts":["Workers need shade during extreme heat."]}'
+```
+
+`GET /info` reports model name, dimensions, backend, device, and input/batch limits.
+`POST /embed` returns `model_name`, `dimensions`, and an ordered `embeddings` array
+of normalized 384-dimensional vectors. It accepts up to eight nonblank strings.
+Inputs exceeding 512 tokens, including special tokens, receive HTTP 422; callers
+must chunk longer documents. Model/dimension mismatches receive HTTP 409.
+Optional `model_name`, `dimensions`, `input_type` (`passage` or `query`), and
+`normalize: true` preserve the existing `remote_http` request contract.
+
+Text is encoded exactly as supplied. `input_type` does not add an instruction:
+the context-service retrieval client already prepares query instructions, while
+article-to-article comparisons should supply plain text on both sides. Retrieval
+clients now split large chunk batches into requests of at most eight texts. They
+propagate HTTP failures rather than silently switching embedding models.
+
+The model process and its cache can be shared across projects; project content
+and vector databases remain in their respective clients. Existing in-process
+`onnx`, optional `sentence_transformer`, and test-only `hashing` backends remain
+available when explicitly selected.
+
+Run real model/HTTP verification without Postgres:
+
+```bash
+RUN_EMBEDDING_LIVE_E2E=1 conda run -n context-service pytest tests/test_embedding_service_live.py
+```
+
 ## BGE Validation
 
 Lowest-friction repo-native validation for `BAAI/bge-small-en-v1.5`:
 
 1. start Compose Postgres with `docker compose up -d db`
 2. install the default package shape with ONNX support via `pip install .`
-3. use the default `embedding_backend: onnx` or explicitly set `CONTEXT_SERVICE_EMBEDDING_BACKEND=onnx`
+3. that test explicitly selects `embedding_backend: onnx` to verify the local runtime
 4. point `CONTEXT_SERVICE_DATABASE_URL` and optionally `CONTEXT_SERVICE_DATABASE_ADMIN_URL` at `localhost:8101`
 5. run `bash scripts/run_live_bge_db_e2e.sh`
 

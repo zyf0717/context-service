@@ -1,9 +1,28 @@
 services:
+  embeddings:
+    build:
+      context: .
+    command: ["context-service", "serve-embeddings", "--host", "0.0.0.0", "--port", "8102"]
+    environment:
+      CONTEXT_SERVICE_EMBEDDING_CACHE_DIRECTORY: /models
+      CONTEXT_SERVICE_EMBEDDING_SERVER_THREADS: 2
+    ports:
+      - "127.0.0.1:8102:8102"
+    volumes:
+      - embedding_models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 120s
+
   migrate:
     build:
       context: .
     env_file:
-      - .env
+      - path: .env
+        required: false
     command: ["context-service", "db", "init"]
     restart: "no"
     depends_on:
@@ -14,12 +33,18 @@ services:
     build:
       context: .
     env_file:
-      - .env
+      - path: .env
+        required: false
+    environment:
+      CONTEXT_SERVICE_EMBEDDING_BACKEND: remote_http
+      CONTEXT_SERVICE_EMBEDDING_REMOTE_URL: http://embeddings:8102/embed
     ports:
       - "8100:8100"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      embeddings:
+        condition: service_healthy
 
   db:
     image: pgvector/pgvector:pg16
@@ -40,3 +65,4 @@ services:
 
 volumes:
   context_service_postgres_data:
+  embedding_models:

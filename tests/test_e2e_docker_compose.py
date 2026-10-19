@@ -24,6 +24,7 @@ from tests.e2e_helpers import write_json
 def test_docker_compose_ingest_embed_store_query_cite() -> None:
     api_port = get_free_port()
     db_port = get_free_port()
+    embedding_port = get_free_port()
     project_name = f"context-service-e2e-{api_port}"
     database_name = "context_service_test_compose"
 
@@ -36,9 +37,10 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
 
     compose_text = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     compose_text = compose_text.replace("context: .", f"context: {REPO_ROOT}")
-    compose_text = compose_text.replace("- .env", f"- {env_path}")
+    compose_text = compose_text.replace("path: .env", f"path: {env_path}")
     compose_text = compose_text.replace('"' + "8100:8100" + '"', '"' + f"{api_port}:8100" + '"')
     compose_text = compose_text.replace('"' + "8101:5432" + '"', '"' + f"{db_port}:5432" + '"')
+    compose_text = compose_text.replace('"127.0.0.1:8102:8102"', f'"127.0.0.1:{embedding_port}:8102"')
 
     env_text = "\n".join(
         [
@@ -71,6 +73,12 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
 
         try:
             assert up_api.returncode == 0, up_api.stderr
+            model_info = post_json(
+                f"http://127.0.0.1:{embedding_port}/embed",
+                {"texts": ["Independent embedding client."]},
+            )
+            assert model_info.status_code == 200, model_info.text
+            assert len(model_info.json()["embeddings"][0]) == 384
             wait_for_http(f"http://127.0.0.1:{api_port}/api/health", timeout_seconds=30.0)
             ingest = run_command(
                 [
@@ -114,5 +122,6 @@ def test_docker_compose_ingest_embed_store_query_cite() -> None:
     assert response_payload is not None
     assert ingest_payload is not None
     assert "migrate" in ps.stdout
+    assert "embeddings" in ps.stdout
     assert ingest_payload["files_ingested"] >= 3
     assert len(response_payload["results"]) > 0

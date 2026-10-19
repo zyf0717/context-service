@@ -19,6 +19,6 @@ RUN if [ -n "$CONTEXT_SERVICE_INSTALL_EXTRAS" ]; then \
       pip install --no-cache-dir .; \
     fi
 
-EXPOSE 8100
+EXPOSE 8100 8102
 
 CMD ["context-service", "serve", "--host", "0.0.0.0", "--port", "8100"]
